@@ -49,6 +49,14 @@ describe("GarminCache", () => {
     assert.equal(cache.get("tool:expired"), null);
   });
 
+  it("does not serve body masses an older build cached in grams", () => {
+    cache = new GarminCache(path.join(tempDir, "cache.db"));
+    const key = cache.buildKey("get_body_composition", { days: 30 });
+    cache.set(key.replace(/:v\d+:/, ":v2:"), { weightKg: 74200 }, 3600);
+
+    assert.equal(cache.get(key), null);
+  });
+
   it("clears all cache entries", () => {
     const dbPath = path.join(tempDir, "cache.db");
     cache = new GarminCache(dbPath);

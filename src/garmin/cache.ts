@@ -14,13 +14,13 @@ interface CacheRow {
 }
 
 /**
- * Bumped whenever a cached value changes shape. The cache is keyed by tool and
+ * Bumped whenever a cached value changes shape or unit. The cache is keyed by tool and
  * parameters only, so without this a build that starts storing
  * `{ values, unreachableDays }` under a key that already holds a bare array
  * reads the old row back, casts it to the new type and dereferences a field
  * that is not there. An upgrade must invalidate, not reinterpret.
  */
-const CACHE_SCHEMA_VERSION = "v2";
+const CACHE_SCHEMA_VERSION = "v3";
 
 /**
  * How long a result that is missing days because requests FAILED may be kept.

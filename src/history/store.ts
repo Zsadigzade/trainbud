@@ -70,6 +70,10 @@ export function openHistoryDb(databasePath = defaultHistoryPath()): Database.Dat
   restrictExistingFile(databasePath);
   db.exec(HISTORY_SCHEMA);
   addMissingColumns(db);
+  // Rows written before Garmin's grams were converted. Safe on every open: no body reaches 1000 kg.
+  db.exec(
+    "UPDATE daily_metric SET value = value / 1000 WHERE kind IN ('weight_kg', 'muscle_mass_kg') AND value >= 1000"
+  );
   return db;
 }
 

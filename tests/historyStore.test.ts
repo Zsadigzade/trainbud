@@ -157,4 +157,26 @@ describe("history store", () => {
     // which is the upsert working.
     assert.equal(stats.emptyDays, 0);
   });
+
+  // Builds up to 0.9.0 stored Garmin's grams under these names, and rows this
+  // old are never fetched again.
+  it("repairs body masses stored in grams, once", () => {
+    const file = path.join(directory, "history.db");
+    putMetrics("2025-12-01", [
+      { kind: "weight_kg", value: 74200 },
+      { kind: "muscle_mass_kg", value: 60400 },
+      { kind: "sleep_seconds", value: 27000 },
+    ]);
+    putMetrics("2025-12-02", [{ kind: "weight_kg", value: 74.2 }]);
+    const values = (kind: "weight_kg" | "muscle_mass_kg" | "sleep_seconds") =>
+      getMetricSeries(kind, "2025-12-01", "2025-12-02").map((point) => point.value);
+
+    for (let open = 0; open < 2; open += 1) {
+      closeHistoryDb();
+      openHistoryDb(file);
+      assert.deepEqual(values("weight_kg"), [74.2, 74.2]);
+      assert.deepEqual(values("muscle_mass_kg"), [60.4]);
+      assert.deepEqual(values("sleep_seconds"), [27000]);
+    }
+  });
 });
