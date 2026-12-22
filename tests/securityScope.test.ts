@@ -34,7 +34,11 @@ describe("watch token scope", () => {
     fetch(`${baseUrl}${path}`, {
       method,
       redirect: "manual",
-      headers: bearer ? { authorization: `Bearer ${bearer}` } : {},
+      headers: {
+        // One client per path, so the request limit never answers before the auth check.
+        "x-forwarded-for": path,
+        ...(bearer ? { authorization: `Bearer ${bearer}` } : {}),
+      },
     });
 
   const forbidden: [string, string][] = [
@@ -45,6 +49,17 @@ describe("watch token scope", () => {
     ["POST", "/api/transcribe"],
     ["POST", "/dashboard/pair/approve"],
     ["POST", "/dashboard/settings"],
+    ["POST", "/dashboard/context"],
+    ["POST", "/dashboard/context/close"],
+    ["GET", "/dashboard/status"],
+    ["GET", "/dashboard/selftest"],
+    ["GET", "/api/selftest"],
+    ["POST", "/dashboard/insight/regenerate"],
+    ["GET", "/api/profile"],
+    ["POST", "/api/profile"],
+    ["DELETE", "/api/usage/features"],
+    ["GET", "/api/speak/day"],
+    ["GET", "/api/speak/insight"],
   ];
 
   it("is refused everywhere the watch never goes, in the header or the URL", async () => {
