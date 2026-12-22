@@ -168,7 +168,7 @@ describe("daily body composition fetch", () => {
   it("maps every weigh-in the day carries", async () => {
     const payload = {
       dateWeightList: [
-        { calendarDate: "2026-08-19", weight: 74.2, bodyFat: 15.1, muscleMass: 60.4, bmi: 22.1 },
+        { calendarDate: "2026-08-19", weight: 74200, bodyFat: 15.1, muscleMass: 60400, bmi: 22.1 },
       ],
     };
     const client = fakeClient({ getDailyWeightData: async () => payload });
@@ -176,16 +176,19 @@ describe("daily body composition fetch", () => {
 
     assert.equal(raw, payload);
     assert.equal(mapped?.length, 1);
+    // Connect sends grams: garmin-connect runs gramsToPounds on this endpoint.
     assert.equal(mapped?.[0]?.weightKg, 74.2);
+    assert.equal(mapped?.[0]?.muscleMassKg, 60.4);
     assert.equal(mapped?.[0]?.date, "2026-08-19");
   });
 
   it("falls back to the requested date when Connect omits the calendar date", () => {
     const mapped = mapWeightData(DATE, {
-      dateWeightList: [{ calendarDate: "", weight: 74.2, bodyFat: null, muscleMass: null, bmi: null }],
+      dateWeightList: [{ calendarDate: "", weight: 74200, bodyFat: null, muscleMass: null, bmi: null }],
     });
 
     assert.equal(mapped[0]?.date, "2026-08-19");
+    assert.equal(mapped[0]?.muscleMassKg, null);
   });
 
   it("returns null for a day with no weigh-in at all", async () => {

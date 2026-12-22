@@ -67,6 +67,7 @@ export interface HeartRateData {
 export interface WeightDataResponse {
   dateWeightList: Array<{
     calendarDate: string;
+    /** Grams, as is muscleMass. */
     weight: number;
     bodyFat: number | null;
     muscleMass: number | null;

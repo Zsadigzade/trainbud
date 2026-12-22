@@ -113,15 +113,20 @@ export function mapActivity(activity: IActivity): ActivitySummary {
   };
 }
 
+/** Connect reports body masses in grams. */
+function gramsToKg(grams: number | null | undefined): number | null {
+  return grams == null ? null : grams / 1000;
+}
+
 export function mapWeightData(
   date: Date,
   weightData: WeightDataResponse
 ): BodyCompositionEntry[] {
   return weightData.dateWeightList.map((entry) => ({
     date: entry.calendarDate || formatIsoDate(date),
-    weightKg: entry.weight ?? null,
+    weightKg: gramsToKg(entry.weight),
     bodyFatPercent: entry.bodyFat ?? null,
-    muscleMassKg: entry.muscleMass ?? null,
+    muscleMassKg: gramsToKg(entry.muscleMass),
     bmi: entry.bmi ?? null,
   }));
 }
