@@ -13,7 +13,7 @@ import { vo2MaxToolDefinitions } from "./vo2Max.js";
 import { weekToolDefinitions } from "./week.js";
 import type { ToolDefinition } from "./types.js";
 import type { ToolResult } from "../garmin/types.js";
-import { parseIsoDate } from "../utils/helpers.js";
+import { MAX_RANGE_DAYS, parseIsoDate } from "../utils/helpers.js";
 
 // SECTION: Tool Registry
 
@@ -74,10 +74,10 @@ export const toolSchemas = {
     end_date: z.string().describe("End date in ISO 8601 format"),
   }),
   get_sleep_data: z.object({
-    nights: z.number().int().positive().optional(),
+    nights: z.number().int().positive().max(MAX_RANGE_DAYS).optional(),
   }),
   get_heart_rate_trends: z.object({
-    days: z.number().int().positive().optional(),
+    days: z.number().int().positive().max(MAX_RANGE_DAYS).optional(),
   }),
   get_recovery_status: z.object({
     hrv_weight: z.number().positive().optional(),
@@ -86,16 +86,16 @@ export const toolSchemas = {
     resting_hr_weight: z.number().positive().optional(),
   }),
   get_body_composition: z.object({
-    days: z.number().int().positive().optional(),
+    days: z.number().int().positive().max(MAX_RANGE_DAYS).optional(),
   }),
   get_stress_levels: z.object({
-    days: z.number().int().positive().optional(),
+    days: z.number().int().positive().max(MAX_RANGE_DAYS).optional(),
   }),
   get_vo2_max_trends: z.object({
-    days: z.number().int().positive().optional(),
+    days: z.number().int().positive().max(MAX_RANGE_DAYS).optional(),
   }),
   get_training_insights: z.object({
-    days: z.number().int().positive().optional(),
+    days: z.number().int().positive().max(MAX_RANGE_DAYS).optional(),
   }),
   get_findings: z.object({}),
   get_week_review: z.object({}),

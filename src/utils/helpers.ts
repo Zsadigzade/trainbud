@@ -36,7 +36,14 @@ export function formatIsoDate(date: Date): string {
   return DateTime.fromJSDate(date).toISODate() ?? "";
 }
 
+/** Each day is a loop turn and can be a Garmin request, so a range is bounded. */
+export const MAX_RANGE_DAYS = 365;
+
 export function getDateRange(days: number): Date[] {
+  if (days > MAX_RANGE_DAYS) {
+    throw new Error(`At most ${MAX_RANGE_DAYS} days can be requested.`);
+  }
+
   const dates: Date[] = [];
   const today = DateTime.local().startOf("day");
 

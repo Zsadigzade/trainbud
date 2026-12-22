@@ -361,8 +361,13 @@ function authenticate(req: IncomingMessage, queryToken?: string): AuthKind | nul
   return hasValidSession(req) ? "session" : null;
 }
 
+/**
+ * Owner access: the master key or a session made from it. A device token is
+ * refused here, so a route is closed to watches unless it calls `authenticate`.
+ */
 function isAuthorized(req: IncomingMessage, queryToken?: string): boolean {
-  return authenticate(req, queryToken) !== null;
+  const kind = authenticate(req, queryToken);
+  return kind === "master" || kind === "session";
 }
 
 /**
@@ -950,7 +955,7 @@ export function createHttpMcpServer(): HttpMcpServer {
         // --- Prompt ---
 
         if (pathname === "/api/prompt" && req.method === "POST") {
-          if (!isAuthorized(req)) {
+          if (authenticate(req) === null) {
             res.setHeader("WWW-Authenticate", 'Bearer realm="trainbud"');
             sendJson(res, 401, { error: "Unauthorized" });
             return;
@@ -1029,7 +1034,7 @@ export function createHttpMcpServer(): HttpMcpServer {
         }
 
         if (pathname.startsWith("/api/prompt/") && req.method === "GET") {
-          if (!isAuthorized(req)) {
+          if (authenticate(req) === null) {
             res.setHeader("WWW-Authenticate", 'Bearer realm="trainbud"');
             sendJson(res, 401, { error: "Unauthorized" });
             return;
