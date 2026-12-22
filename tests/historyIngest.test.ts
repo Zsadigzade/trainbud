@@ -113,7 +113,7 @@ describe("ingest planning", () => {
 
   // Otherwise every run re-fetches the same year of days the watch was not worn.
   it("never revisits an old day that came back empty", () => {
-    markIngested("2026-06-01", "sleep", "empty", 1);
+    markIngested("2026-06-01", "sleep", "empty", NOW.toUnixInteger() - 7200);
     const work = pendingWork({ days: 120, sources: ["sleep"], now: NOW });
 
     assert.ok(!work.some((item) => item.date === "2026-06-01"));
@@ -140,6 +140,28 @@ describe("ingest planning", () => {
       work.map((item) => item.date),
       ["2026-08-19", "2026-08-18", "2026-08-17", "2026-08-15", "2026-08-14", "2026-08-13", "2026-08-12", "2026-08-11", "2026-08-10"]
     );
+  });
+
+  // Read at 08:00 on the day itself, then the computer was off for five days.
+  it("re-reads once a day that was still unfinished when it was fetched", async () => {
+    const morning = DateTime.fromISO("2026-08-14T08:00:00", { zone: "utc" }).toUnixInteger();
+    markIngested("2026-08-14", "sleep", "data", morning);
+    const options = { days: 6, sources: ["sleep" as const], now: NOW };
+    const planned = () => pendingWork(options).some((item) => item.date === "2026-08-14");
+
+    assert.ok(planned());
+    await runIngest(fakeClient(newCounts()), { ...options, delayMs: 0 });
+    assert.ok(!planned());
+  });
+
+  // A daily sync last reads a day two to three days after it began; asking
+  // again would add a request per source per day, forever.
+  it("accepts a reading taken a full day after the date ended", () => {
+    const nextDay = DateTime.fromISO("2026-08-16T00:00:00", { zone: "utc" }).toUnixInteger();
+    markIngested("2026-08-14", "sleep", "data", nextDay);
+    const work = pendingWork({ days: 6, sources: ["sleep"], now: NOW });
+
+    assert.ok(!work.some((item) => item.date === "2026-08-14"));
   });
 
   it("leaves a recent day alone when it was checkpointed moments ago", () => {

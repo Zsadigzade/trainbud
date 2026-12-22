@@ -39,6 +39,12 @@ const STALE_WINDOW_DAYS = 3;
 /** How long a stale-window day is trusted before it is worth asking again. */
 const STALE_RECHECK_SECONDS = 60 * 60;
 
+/**
+ * A reading counts as complete only if it was taken at least this many days
+ * after the date began, which is a full day after it ended.
+ */
+const SETTLED_AFTER_DAYS = 2;
+
 const DEFAULT_DAYS = 365;
 const DEFAULT_DELAY_MS = 1000;
 
@@ -147,9 +153,10 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
  * A day inside the stale window is never a final answer: a sleep score
  * finalizes hours after waking, VO2 max is recomputed after a qualifying
  * activity, and Connect reports -2 for a day still in progress. Outside that
- * window, any checkpoint is final -- including `empty`, which is what stops a
- * backfill re-fetching a year of days the watch was not worn. `error` is always
- * retried; it says nothing about the data.
+ * window a checkpoint is final -- including `empty`, which is what stops a
+ * backfill re-fetching a year of days the watch was not worn -- unless it was
+ * taken before the day had settled, in which case it is read once more.
+ * `error` is always retried; it says nothing about the data.
  */
 function shouldFetch(
   date: string,
@@ -165,10 +172,11 @@ function shouldFetch(
     return true;
   }
 
-  const age = today.diff(DateTime.fromISO(date, { zone: today.zone }), "days").days;
-  const isNeverFinal = age < STALE_WINDOW_DAYS;
+  const day = DateTime.fromISO(date, { zone: today.zone });
+  const isNeverFinal = today.diff(day, "days").days < STALE_WINDOW_DAYS;
+  const settled = checkpoint.fetchedAt >= day.plus({ days: SETTLED_AFTER_DAYS }).toUnixInteger();
 
-  if (!isNeverFinal) {
+  if (!isNeverFinal && settled) {
     return false;
   }
 
