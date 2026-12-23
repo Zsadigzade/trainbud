@@ -23,6 +23,7 @@ import {
   pruneRawPayloads,
   putActivities,
   putMetrics,
+  type IngestCheckpoint,
 } from "./store.js";
 import type { IngestOutcome, IngestSource, MetricKind } from "./schema.js";
 
@@ -44,6 +45,9 @@ const STALE_RECHECK_SECONDS = 60 * 60;
  * after the date began, which is a full day after it ended.
  */
 const SETTLED_AFTER_DAYS = 2;
+
+/** How long an older day waits after its re-read failed. Its first reading is still there. */
+const REREAD_RETRY_SECONDS = 24 * 60 * 60;
 
 const DEFAULT_DAYS = 365;
 const DEFAULT_DELAY_MS = 1000;
@@ -155,12 +159,13 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
  * activity, and Connect reports -2 for a day still in progress. Outside that
  * window a checkpoint is final -- including `empty`, which is what stops a
  * backfill re-fetching a year of days the watch was not worn -- unless it was
- * taken before the day had settled, in which case it is read once more.
+ * taken before the day had settled, in which case it is read once more, and at
+ * most once a day while that read keeps failing.
  * `error` is always retried; it says nothing about the data.
  */
 function shouldFetch(
   date: string,
-  checkpoint: { fetchedAt: number; outcome: IngestOutcome } | undefined,
+  checkpoint: IngestCheckpoint | undefined,
   today: DateTime,
   nowSeconds: number
 ): boolean {
@@ -176,8 +181,8 @@ function shouldFetch(
   const isNeverFinal = today.diff(day, "days").days < STALE_WINDOW_DAYS;
   const settled = checkpoint.fetchedAt >= day.plus({ days: SETTLED_AFTER_DAYS }).toUnixInteger();
 
-  if (!isNeverFinal && settled) {
-    return false;
+  if (!isNeverFinal) {
+    return !settled && nowSeconds - (checkpoint.failedAt ?? 0) >= REREAD_RETRY_SECONDS;
   }
 
   return nowSeconds - checkpoint.fetchedAt >= STALE_RECHECK_SECONDS;

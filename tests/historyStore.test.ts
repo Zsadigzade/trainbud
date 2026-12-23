@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import Database from "better-sqlite3";
 import {
   appendRawPayload,
   closeHistoryDb,
@@ -158,6 +159,35 @@ describe("history store", () => {
     assert.equal(stats.emptyDays, 0);
   });
 
+  // The planner reads failed_at for every source, so a database that lacked it
+  // would stop syncing altogether.
+  it("adds failed_at to a checkpoint table created before it existed", () => {
+    const file = path.join(directory, "old.db");
+    const old = new Database(file);
+    old.exec(`CREATE TABLE ingest_day (
+      date       TEXT    NOT NULL,
+      source     TEXT    NOT NULL,
+      fetched_at INTEGER NOT NULL,
+      outcome    TEXT    NOT NULL,
+      PRIMARY KEY (date, source)
+    );
+    INSERT INTO ingest_day VALUES ('2026-08-19', 'sleep', 1000, 'data');`);
+    old.close();
+
+    closeHistoryDb();
+    openHistoryDb(file);
+    try {
+      markIngested("2026-08-19", "sleep", "error", 2000);
+      assert.deepEqual(
+        { ...getIngestCheckpoint("2026-08-19", "sleep") },
+        { fetchedAt: 1000, outcome: "data", failedAt: 2000 }
+      );
+    } finally {
+      closeHistoryDb();
+      openHistoryDb(path.join(directory, "history.db"));
+    }
+  });
+
   // Builds up to 0.9.0 stored Garmin's grams under these names, and rows this
   // old are never fetched again.
   it("repairs body masses stored in grams, once", () => {
@@ -177,6 +207,44 @@ describe("history store", () => {
       assert.deepEqual(values("weight_kg"), [74.2, 74.2]);
       assert.deepEqual(values("muscle_mass_kg"), [60.4]);
       assert.deepEqual(values("sleep_seconds"), [27000]);
+    }
+  });
+
+  // `trainbud backfill` and the server share this file, so an open that always
+  // wrote would fail whenever the other one was busy writing.
+  it("opens while another process is writing, when there is nothing to repair", () => {
+    const file = path.join(directory, "history.db");
+    closeHistoryDb();
+    const other = new Database(file);
+    other.exec("BEGIN IMMEDIATE");
+
+    try {
+      openHistoryDb(file);
+      assert.equal(getMetricSeries("weight_kg", "2025-12-01", "2025-12-01")[0]?.value, 74.2);
+    } finally {
+      other.exec("ROLLBACK");
+      other.close();
+    }
+  });
+
+  // The trigger stands in for a write lock held past SQLite's five second wait.
+  it("does not hand out the database when the repair failed", () => {
+    const file = path.join(directory, "history.db");
+    putMetrics("2025-12-03", [{ kind: "weight_kg", value: 74300 }]);
+    closeHistoryDb();
+    const other = new Database(file);
+    other.exec(
+      "CREATE TRIGGER refuse BEFORE UPDATE ON daily_metric BEGIN SELECT RAISE(ABORT, 'busy'); END"
+    );
+
+    try {
+      assert.throws(() => openHistoryDb(file), /busy/);
+      assert.throws(() => openHistoryDb(file), /busy/);
+      other.exec("DROP TRIGGER refuse");
+      openHistoryDb(file);
+      assert.equal(getMetricSeries("weight_kg", "2025-12-03", "2025-12-03")[0]?.value, 74.3);
+    } finally {
+      other.close();
     }
   });
 });

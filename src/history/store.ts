@@ -61,20 +61,38 @@ export function openHistoryDb(databasePath = defaultHistoryPath()): Database.Dat
   }
 
   fs.mkdirSync(path.dirname(databasePath), { recursive: true });
-  db = new Database(databasePath);
+  const database = new Database(databasePath);
 
-  // A year of the user's sleep, heart rate and HRV, plus every raw Connect
-  // response behind it. `app.db` was hardened for holding an API key and this
-  // was left at better-sqlite3's default 0644 -- readable by every account on
-  // the machine. It is the most personal file the app writes.
-  restrictExistingFile(databasePath);
-  db.exec(HISTORY_SCHEMA);
-  addMissingColumns(db);
-  // Rows written before Garmin's grams were converted. Safe on every open: no body reaches 1000 kg.
-  db.exec(
-    "UPDATE daily_metric SET value = value / 1000 WHERE kind IN ('weight_kg', 'muscle_mass_kg') AND value >= 1000"
-  );
+  try {
+    // A year of the user's sleep, heart rate and HRV, plus every raw Connect
+    // response behind it. `app.db` was hardened for holding an API key and this
+    // was left at better-sqlite3's default 0644 -- readable by every account on
+    // the machine. It is the most personal file the app writes.
+    restrictExistingFile(databasePath);
+    database.exec(HISTORY_SCHEMA);
+    addMissingColumns(database);
+    repairGramWeights(database);
+  } catch (error) {
+    // Kept out of `db`, so the next call prepares it again instead of using it half prepared.
+    database.close();
+    throw error;
+  }
+
+  db = database;
   return db;
+}
+
+/**
+ * Rows written before Garmin's grams were converted. Safe on every open: no
+ * body reaches 1000 kg. It looks first because an UPDATE takes the write lock
+ * even when it matches nothing, and an open must not wait for another writer.
+ */
+function repairGramWeights(database: Database.Database): void {
+  const inGrams = "kind IN ('weight_kg', 'muscle_mass_kg') AND value >= 1000";
+
+  if (database.prepare(`SELECT 1 FROM daily_metric WHERE ${inGrams} LIMIT 1`).get()) {
+    database.exec(`UPDATE daily_metric SET value = value / 1000 WHERE ${inGrams}`);
+  }
 }
 
 /**
@@ -93,6 +111,7 @@ export function openHistoryDb(databasePath = defaultHistoryPath()): Database.Dat
 function addMissingColumns(database: Database.Database): void {
   const wanted: Array<{ table: string; column: string; definition: string }> = [
     { table: "context_entry", column: "mutes", definition: "TEXT" },
+    { table: "ingest_day", column: "failed_at", definition: "INTEGER" },
   ];
 
   for (const { table, column, definition } of wanted) {
@@ -342,19 +361,30 @@ export function rawPayloadRevisions(
 
 // SECTION: Ingest checkpoints
 
+export interface IngestCheckpoint {
+  fetchedAt: number;
+  outcome: IngestOutcome;
+  /** When a later read of an already answered day last failed. */
+  failedAt: number | null;
+}
+
+/** A failed read never replaces an earlier answer; it only records when it failed. */
 export function markIngested(
   date: string,
   source: IngestSource,
   outcome: IngestOutcome,
   fetchedAt = nowSeconds()
 ): void {
+  const update =
+    outcome === "error"
+      ? "failed_at = excluded.fetched_at"
+      : "fetched_at = excluded.fetched_at, outcome = excluded.outcome";
+
   getDb()
     .prepare(
       `INSERT INTO ingest_day (date, source, fetched_at, outcome)
        VALUES (?, ?, ?, ?)
-       ON CONFLICT(date, source) DO UPDATE SET
-         fetched_at = excluded.fetched_at,
-         outcome = excluded.outcome`
+       ON CONFLICT(date, source) DO UPDATE SET ${update}`
     )
     .run(date, source, fetchedAt, outcome);
 }
@@ -362,25 +392,25 @@ export function markIngested(
 export function getIngestCheckpoint(
   date: string,
   source: IngestSource
-): { fetchedAt: number; outcome: IngestOutcome } | null {
+): IngestCheckpoint | null {
   const row = getDb()
     .prepare(
-      "SELECT fetched_at AS fetchedAt, outcome FROM ingest_day WHERE date = ? AND source = ?"
+      "SELECT fetched_at AS fetchedAt, outcome, failed_at AS failedAt FROM ingest_day WHERE date = ? AND source = ?"
     )
-    .get(date, source) as { fetchedAt: number; outcome: IngestOutcome } | undefined;
+    .get(date, source) as IngestCheckpoint | undefined;
 
   return row ?? null;
 }
 
 /** Every checkpointed date for a source, for the ingest planner. */
-export function listIngestedDates(source: IngestSource): Map<string, { fetchedAt: number; outcome: IngestOutcome }> {
+export function listIngestedDates(source: IngestSource): Map<string, IngestCheckpoint> {
   const rows = getDb()
     .prepare(
-      "SELECT date, fetched_at AS fetchedAt, outcome FROM ingest_day WHERE source = ?"
+      "SELECT date, fetched_at AS fetchedAt, outcome, failed_at AS failedAt FROM ingest_day WHERE source = ?"
     )
-    .all(source) as Array<{ date: string; fetchedAt: number; outcome: IngestOutcome }>;
+    .all(source) as Array<IngestCheckpoint & { date: string }>;
 
-  return new Map(rows.map((row) => [row.date, { fetchedAt: row.fetchedAt, outcome: row.outcome }]));
+  return new Map(rows.map((row) => [row.date, row]));
 }
 
 // SECTION: Activities

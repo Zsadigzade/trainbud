@@ -154,6 +154,31 @@ describe("ingest planning", () => {
     assert.ok(!planned());
   });
 
+  // The re-read above can fail. The reading it was meant to replace is still
+  // good, so one bad day must not cost a request on every hourly run.
+  it("keeps a good checkpoint when the re-read fails, and tries again a day later", async () => {
+    const morning = DateTime.fromISO("2026-08-14T08:00:00", { zone: "utc" }).toUnixInteger();
+    markIngested("2026-08-14", "sleep", "data", morning);
+    // Every other day the runs below can see is already answered.
+    const answered = NOW.plus({ days: 3 }).toUnixInteger();
+    for (const day of [12, 13, 15, 16, 17, 18, 19, 20, 21]) {
+      markIngested(`2026-08-${day}`, "sleep", "data", answered);
+    }
+    const counts = newCounts();
+
+    for (let hour = 0; hour < 48; hour += 1) {
+      await runIngest(fakeClient(counts, { failSleep: true }), {
+        days: 8,
+        delayMs: 0,
+        sources: ["sleep"],
+        now: NOW.plus({ hours: hour }),
+      });
+    }
+
+    assert.equal(getIngestCheckpoint("2026-08-14", "sleep")?.outcome, "data");
+    assert.equal(counts.sleep, 2);
+  });
+
   // A daily sync last reads a day two to three days after it began; asking
   // again would add a request per source per day, forever.
   it("accepts a reading taken a full day after the date ended", () => {

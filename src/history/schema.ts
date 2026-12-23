@@ -47,7 +47,8 @@ export type IngestSource =
  * `empty` -- the day was fetched and Garmin has nothing, which is a final
  *            answer for any date outside the stale window: the watch was not
  *            worn and never will have been.
- * `error` -- the request failed. Retried on the next run.
+ * `error` -- the request failed and the day was never answered. Retried on the
+ *            next run.
  */
 export type IngestOutcome = "data" | "empty" | "error";
 
@@ -103,6 +104,7 @@ export const HISTORY_SCHEMA = `
     source     TEXT    NOT NULL,
     fetched_at INTEGER NOT NULL,
     outcome    TEXT    NOT NULL,
+    failed_at  INTEGER,
     PRIMARY KEY (date, source)
   );
 
