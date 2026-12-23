@@ -4,6 +4,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { HttpMcpServer } from "../src/httpServer.js";
+import { stubOfflineGarmin } from "./offlineGarmin.js";
 
 // The server is reachable from the public internet for as long as the tunnel
 // the watch needs is up, and it shipped 0.5.1 with no security headers at all.
@@ -33,6 +34,7 @@ describe("security headers and device token auth", () => {
     process.env.TRAINBUD_CACHE_PATH = path.join(tempDir, "cache.db");
 
     appDb = await import("../src/appDb.js");
+    await stubOfflineGarmin();
     const { createHttpMcpServer } = await import("../src/httpServer.js");
     server = createHttpMcpServer();
     await server.start();

@@ -4,6 +4,7 @@ import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { HttpMcpServer } from "../src/httpServer.js";
+import { stubOfflineGarmin } from "./offlineGarmin.js";
 
 // masterKeyWatch.test.ts pins the record itself. This pins the wiring: that the
 // server notices the master key arriving on a watch route and writes it down,
@@ -41,6 +42,7 @@ describe("recording a watch that syncs on the master key", () => {
     process.env.TRAINBUD_CACHE_PATH = path.join(tempDir, "cache.db");
 
     appDb = await import("../src/appDb.js");
+    await stubOfflineGarmin();
     const { createHttpMcpServer } = await import("../src/httpServer.js");
     server = createHttpMcpServer();
     await server.start();

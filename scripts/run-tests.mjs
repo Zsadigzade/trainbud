@@ -12,7 +12,7 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const testDir = path.join(root, "tests");
@@ -38,6 +38,12 @@ const scratchDir = mkdtempSync(path.join(os.tmpdir(), "trainbud-tests-"));
 process.env.TRAINBUD_CACHE_PATH ??= path.join(scratchDir, "cache.db");
 process.env.TRAINBUD_SESSION_PATH ??= path.join(scratchDir, "session.json");
 process.env.TRAINBUD_LOG_PATH ??= path.join(scratchDir, "trainbud.log");
+
+// No test may reach the network; see no-network.mjs for the Garmin sign-ins
+// that made this necessary. NODE_OPTIONS rather than the argument list, so a
+// node process a test starts itself is guarded too.
+const guard = pathToFileURL(path.join(root, "scripts", "no-network.mjs")).href;
+process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ""} --import=${guard}`.trim();
 
 const files = readdirSync(testDir)
   .filter((name) => name.endsWith(".test.ts"))
