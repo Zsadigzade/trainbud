@@ -8,6 +8,7 @@ import { pendingWork, runIngest } from "../src/history/ingest.js";
 import {
   closeHistoryDb,
   getActivitiesBetween,
+  getHistoryDb,
   getIngestCheckpoint,
   getMetricSeries,
   markIngested,
@@ -280,6 +281,39 @@ describe("ingest execution", () => {
     assert.equal(counts.sleep, 3);
     assert.equal(result.errors, 3);
     assert.equal(getIngestCheckpoint("2026-08-19", "sleep")?.outcome, "error");
+  });
+
+  // The archive, the numbers and the checkpoint of a day go together. Here the
+  // checkpoint write fails, which is where a crash would leave half a day.
+  it("writes nothing for a day whose checkpoint cannot be written", async () => {
+    getHistoryDb().exec(
+      `CREATE TRIGGER no_checkpoint BEFORE INSERT ON ingest_day
+       BEGIN SELECT RAISE(ABORT, 'disk gone'); END`
+    );
+
+    await assert.rejects(
+      runIngest(fakeClient(newCounts()), { days: 1, delayMs: 0, sources: ["sleep"], now: NOW })
+    );
+
+    assert.equal(rawPayloadRevisions("2026-08-19", "sleep").length, 0);
+    assert.deepEqual(getMetricSeries("sleep_score", "2026-08-19", "2026-08-19"), []);
+  });
+
+  // A fixture is a copy for tests; failing to write one says nothing about the day.
+  it("keeps a good day when its capture file cannot be written", async () => {
+    const notADirectory = path.join(directory, `capture-${dbIndex}`);
+    fs.writeFileSync(notADirectory, "");
+
+    const result = await runIngest(fakeClient(newCounts()), {
+      days: 1,
+      delayMs: 0,
+      sources: ["sleep"],
+      now: NOW,
+      captureDir: notADirectory,
+    });
+
+    assert.equal(result.errors, 0);
+    assert.equal(getIngestCheckpoint("2026-08-19", "sleep")?.outcome, "data");
   });
 
   it("makes no request at all when the signal is already aborted", async () => {

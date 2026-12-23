@@ -16,6 +16,7 @@ import { GarminApiError } from "../garmin/types.js";
 import { writeFixture } from "./capture.js";
 import {
   appendRawPayload,
+  getHistoryDb,
   hasMetricKind,
   latestRawPayloads,
   listIngestedDates,
@@ -525,21 +526,31 @@ export async function runIngest(
         parseIsoDate(unit.date)
       );
 
-      appendRawPayload(unit.date, unit.source, raw, stampedAt);
-      // Only an answer replaces the day; a failed request lands in the catch
-      // below and leaves every stored number alone.
-      putMetrics(measuredOn ?? unit.date, metrics, stampedAt, DAY_KINDS[unit.source]);
-
-      if (options.captureDir) {
-        writeFixture(options.captureDir, unit.source, unit.date, raw);
-      }
-
       // A reading that belongs to another day is not a measurement for this
       // one. Recording it as `data` would also defeat the empty-run stop, since
       // every pre-purchase day would answer with today's reading forever.
       const measuredHere = (measuredOn ?? unit.date) === unit.date;
-      outcome = metrics.length > 0 && measuredHere ? "data" : "empty";
+      const answered: IngestOutcome = metrics.length > 0 && measuredHere ? "data" : "empty";
+
+      // One transaction: a crash between these must not leave a day archived
+      // or measured without its checkpoint. Only an answer replaces the day; a
+      // failed request lands in the catch below and leaves every number alone.
+      getHistoryDb().transaction(() => {
+        appendRawPayload(unit.date, unit.source, raw, stampedAt);
+        putMetrics(measuredOn ?? unit.date, metrics, stampedAt, DAY_KINDS[unit.source]);
+        markIngested(unit.date, unit.source, answered, stampedAt);
+      })();
+      outcome = answered;
       result.fetched += 1;
+
+      if (options.captureDir) {
+        try {
+          writeFixture(options.captureDir, unit.source, unit.date, raw);
+        } catch (error) {
+          // A fixture is a copy for tests; failing to write one says nothing about the day.
+          logger.warn({ error, ...unit }, "Could not write the capture fixture");
+        }
+      }
     } catch (error) {
       // One bad day must not end a year-long run -- but a rate limit is not one
       // bad day, it is the upstream saying stop, and carrying on is how a
@@ -560,9 +571,8 @@ export async function runIngest(
       logger.warn({ error, ...unit }, "Ingest failed for one day");
       outcome = "error";
       result.errors += 1;
+      markIngested(unit.date, unit.source, outcome, stampedAt);
     }
-
-    markIngested(unit.date, unit.source, outcome, stampedAt);
 
     if (stopAfterEmptyDays > 0) {
       const run = outcome === "empty" ? (emptyRun.get(unit.source) ?? 0) + 1 : 0;
