@@ -321,6 +321,68 @@ describe("ingest execution", () => {
   });
 });
 
+// Connect answers a day with no weigh-in with an empty list, and a request it
+// could not serve with an error. Only the first says the old reading is gone.
+describe("a re-read replaces what the day held", () => {
+  beforeEach(() => {
+    freshDb();
+  });
+
+  after(() => {
+    closeHistoryDb();
+  });
+
+  const weighIn = {
+    calendarDate: "2026-08-19",
+    weight: 81200,
+    bodyFat: 18.5,
+    muscleMass: 38100,
+    bmi: 24.1,
+    timestampGMT: 1,
+  };
+
+  async function readScale(answer: () => unknown, hoursLater: number): Promise<void> {
+    const client = { getDailyWeightData: async () => answer() } as unknown as GarminConnectInstance;
+    await runIngest(client, {
+      days: 1,
+      delayMs: 0,
+      sources: ["body_composition"],
+      now: NOW.plus({ hours: hoursLater }),
+    });
+  }
+
+  it("drops a weigh-in that was deleted in Connect", async () => {
+    await readScale(() => ({ dateWeightList: [weighIn] }), 0);
+    await readScale(() => ({ dateWeightList: [] }), 2);
+
+    assert.deepEqual(getMetricSeries("weight_kg", "2026-08-19", "2026-08-19"), []);
+  });
+
+  it("drops the muscle mass a replacement weigh-in does not have", async () => {
+    await readScale(() => ({ dateWeightList: [weighIn] }), 0);
+    await readScale(
+      () => ({ dateWeightList: [{ ...weighIn, weight: 80900, muscleMass: null, timestampGMT: 2 }] }),
+      2
+    );
+
+    assert.deepEqual(getMetricSeries("muscle_mass_kg", "2026-08-19", "2026-08-19"), []);
+    assert.deepEqual(getMetricSeries("weight_kg", "2026-08-19", "2026-08-19"), [
+      { date: "2026-08-19", value: 80.9 },
+    ]);
+  });
+
+  it("keeps the weigh-in when the re-read fails", async () => {
+    await readScale(() => ({ dateWeightList: [weighIn] }), 0);
+    await readScale(() => {
+      throw new Error("Error in getDailyWeightData: socket hang up");
+    }, 2);
+
+    assert.deepEqual(getMetricSeries("weight_kg", "2026-08-19", "2026-08-19"), [
+      { date: "2026-08-19", value: 81.2 },
+    ]);
+  });
+});
+
 // The watch has a purchase date. Walking newest-first, a long unbroken run of
 // empty days means the device did not exist yet, and every older request is
 // spent against an account for nothing.

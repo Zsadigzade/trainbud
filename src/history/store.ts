@@ -158,12 +158,17 @@ function nowSeconds(): number {
 
 // SECTION: Metrics
 
+/**
+ * `replacing` names the kinds this answer speaks for. A row of one of them that
+ * the answer leaves out is removed: Connect no longer has it, so neither do we.
+ */
 export function putMetrics(
   date: string,
   metrics: Array<{ kind: MetricKind; value: number }>,
-  fetchedAt = nowSeconds()
+  fetchedAt = nowSeconds(),
+  replacing: readonly MetricKind[] = []
 ): void {
-  if (metrics.length === 0) {
+  if (metrics.length === 0 && replacing.length === 0) {
     return;
   }
 
@@ -174,9 +179,13 @@ export function putMetrics(
        value = excluded.value,
        fetched_at = excluded.fetched_at`
   );
+  const remove = getDb().prepare("DELETE FROM daily_metric WHERE date = ? AND kind = ?");
 
   const writeAll = getDb().transaction(
     (rows: Array<{ kind: MetricKind; value: number }>) => {
+      for (const kind of replacing) {
+        remove.run(date, kind);
+      }
       for (const row of rows) {
         // A non-finite value is not a measurement. NaN reaching a store is how
         // the recovery score spent months rendering as "null/100" -- guard at

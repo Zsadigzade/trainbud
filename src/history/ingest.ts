@@ -323,6 +323,27 @@ export function ensureSleepStagesDerived(): number {
   return rederiveSleepFromArchive();
 }
 
+/**
+ * Every kind a source's answer speaks for on the day asked, so one it leaves
+ * out -- a weigh-in deleted in Connect -- is removed instead of kept forever.
+ * VO2 max is absent on purpose: its endpoint never answers about the day asked.
+ */
+const DAY_KINDS: Partial<Record<IngestSource, readonly MetricKind[]>> = {
+  sleep: [
+    "sleep_seconds",
+    "sleep_score",
+    "hrv_overnight",
+    "sleep_stress",
+    "sleep_deep_seconds",
+    "sleep_rem_seconds",
+    "sleep_light_seconds",
+    "sleep_awake_count",
+  ],
+  heart_rate: ["resting_hr", "max_hr"],
+  stress: ["stress_avg", "stress_max"],
+  body_composition: ["weight_kg", "body_fat_pct", "muscle_mass_kg"],
+};
+
 async function fetchSource(
   source: IngestSource,
   client: GarminConnectInstance,
@@ -505,7 +526,9 @@ export async function runIngest(
       );
 
       appendRawPayload(unit.date, unit.source, raw, stampedAt);
-      putMetrics(measuredOn ?? unit.date, metrics, stampedAt);
+      // Only an answer replaces the day; a failed request lands in the catch
+      // below and leaves every stored number alone.
+      putMetrics(measuredOn ?? unit.date, metrics, stampedAt, DAY_KINDS[unit.source]);
 
       if (options.captureDir) {
         writeFixture(options.captureDir, unit.source, unit.date, raw);
