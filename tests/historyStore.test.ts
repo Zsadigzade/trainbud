@@ -198,7 +198,9 @@ describe("history store", () => {
     const prepare = Database.prototype.prepare;
     let raced = false;
     Database.prototype.prepare = function (this: Database.Database, sql: string) {
-      const statement = prepare.call(this, sql);
+      // Typed by hand: .call drops prepare's default type argument, and the
+      // statement became a union whose all() demands a parameter.
+      const statement: Database.Statement = prepare.call(this, sql);
       if (raced || sql !== "PRAGMA table_info(ingest_day)") {
         return statement;
       }
