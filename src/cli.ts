@@ -319,7 +319,7 @@ async function runBackfill(options: {
     console.log("hundreds more requests that could not have succeeded. Wait a few");
     console.log("minutes and run it again — every day already fetched is checkpointed.");
   } else if (result.errors > 0) {
-    console.log("Failed days are retried on the next run, or a day later if they already had data.");
+    console.log("Failed days are retried on the next run, or a day later if an earlier run already got an answer.");
   }
   closeHistoryDb();
 }

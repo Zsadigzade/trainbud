@@ -115,12 +115,23 @@ function addMissingColumns(database: Database.Database): void {
   ];
 
   for (const { table, column, definition } of wanted) {
-    const columns = database.prepare(`PRAGMA table_info(${table})`).all() as Array<{
-      name: string;
-    }>;
+    const missing = (): boolean => {
+      const columns = database.prepare(`PRAGMA table_info(${table})`).all() as Array<{
+        name: string;
+      }>;
+      return columns.length > 0 && !columns.some((existing) => existing.name === column);
+    };
 
-    if (columns.length > 0 && !columns.some((existing) => existing.name === column)) {
-      database.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+    if (missing()) {
+      // Looked at again under the write lock: the server and a backfill can both
+      // be the first to open an old file, and the second ALTER would throw.
+      database
+        .transaction(() => {
+          if (missing()) {
+            database.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+          }
+        })
+        .immediate();
     }
   }
 }

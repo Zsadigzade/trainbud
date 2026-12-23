@@ -72,5 +72,6 @@ export interface WeightDataResponse {
     bodyFat: number | null;
     muscleMass: number | null;
     bmi: number | null;
+    timestampGMT?: number;
   }>;
 }

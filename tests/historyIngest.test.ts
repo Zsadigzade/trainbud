@@ -224,6 +224,18 @@ describe("ingest execution", () => {
     assert.equal(rawPayloadRevisions("2026-08-19", "sleep").length, 1);
   });
 
+  // The run's clock, not the computer's: they differ here by more than the retention window.
+  it("does not prune what the run itself just archived", async () => {
+    await runIngest(fakeClient(newCounts()), {
+      days: 1,
+      delayMs: 0,
+      sources: ["sleep"],
+      now: NOW.minus({ years: 1 }),
+    });
+
+    assert.equal(rawPayloadRevisions("2025-08-19", "sleep").length, 1);
+  });
+
   it("does no work the second time except inside the stale window", async () => {
     const first = newCounts();
     await runIngest(fakeClient(first), { days: 10, delayMs: 0, sources: ["sleep"], now: NOW });

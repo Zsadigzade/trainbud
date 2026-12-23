@@ -366,8 +366,7 @@ async function fetchSource(
     }
     case "body_composition": {
       const { raw, mapped } = await fetchBodyCompositionDay(client, date);
-      // Several weigh-ins can share a date; the last one is the day's figure.
-      const entry = mapped?.at(-1);
+      const entry = mapped?.[0];
       return {
         raw,
         metrics: collect([
@@ -573,7 +572,7 @@ export async function runIngest(
   // here means the table is trimmed by the thing that fills it, rather than
   // waiting for someone to notice the file.
   if (result.fetched > 0) {
-    const pruned = pruneRawPayloads();
+    const pruned = pruneRawPayloads(stampedAt);
     if (pruned.agedOut + pruned.supersededRevisions > 0) {
       logger.debug({ ...pruned }, "Pruned the raw payload archive");
     }

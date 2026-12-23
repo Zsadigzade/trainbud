@@ -191,6 +191,19 @@ describe("daily body composition fetch", () => {
     assert.equal(mapped[0]?.muscleMassKg, null);
   });
 
+  // The live, archived and stored paths all read this list, so the choice is made here.
+  it("keeps only the latest weigh-in of a day, whatever order Connect sends", () => {
+    const at = (weight: number, timestampGMT?: number) => ({
+      calendarDate: "2026-08-19", weight, bodyFat: null, muscleMass: null, bmi: null, timestampGMT,
+    });
+    const weights = (list: ReturnType<typeof at>[]) =>
+      mapWeightData(DATE, { dateWeightList: list }).map((entry) => entry.weightKg);
+
+    assert.deepEqual(weights([at(74000, 1000), at(75000, 2000)]), [75]);
+    assert.deepEqual(weights([at(75000, 2000), at(74000, 1000)]), [75]);
+    assert.deepEqual(weights([at(74000), at(75000)]), [75]);
+  });
+
   it("returns null for a day with no weigh-in at all", async () => {
     const client = fakeClient({ getDailyWeightData: async () => ({ dateWeightList: [] }) });
     const { mapped } = await fetchBodyCompositionDay(client, DATE);

@@ -188,6 +188,37 @@ describe("history store", () => {
     }
   });
 
+  // The server and `trainbud backfill` can both be the first to open an old file.
+  it("accepts a column that another process added after the check", () => {
+    const file = path.join(directory, "old-race.db");
+    const other = new Database(file);
+    other.exec("CREATE TABLE ingest_day (date TEXT, source TEXT, fetched_at INTEGER, outcome TEXT)");
+    closeHistoryDb();
+
+    const prepare = Database.prototype.prepare;
+    let raced = false;
+    Database.prototype.prepare = function (this: Database.Database, sql: string) {
+      const statement = prepare.call(this, sql);
+      if (raced || sql !== "PRAGMA table_info(ingest_day)") {
+        return statement;
+      }
+      raced = true;
+      const before = statement.all();
+      other.exec("ALTER TABLE ingest_day ADD COLUMN failed_at INTEGER");
+      return { all: () => before } as unknown as typeof statement;
+    } as typeof prepare;
+
+    try {
+      openHistoryDb(file);
+      assert.equal(raced, true);
+    } finally {
+      Database.prototype.prepare = prepare;
+      other.close();
+      closeHistoryDb();
+      openHistoryDb(path.join(directory, "history.db"));
+    }
+  });
+
   // Builds up to 0.9.0 stored Garmin's grams under these names, and rows this
   // old are never fetched again.
   it("repairs body masses stored in grams, once", () => {
