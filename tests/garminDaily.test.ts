@@ -204,6 +204,17 @@ describe("daily body composition fetch", () => {
     assert.deepEqual(weights([at(74000), at(75000)]), [75]);
   });
 
+  it("leaves out a weigh-in that belongs to another day", () => {
+    const entry = (calendarDate: string, weight: number, timestampGMT: number) => ({
+      calendarDate, weight, bodyFat: null, muscleMass: null, bmi: null, timestampGMT,
+    });
+    const mapped = (...list: ReturnType<typeof entry>[]) =>
+      mapWeightData(DATE, { dateWeightList: list }).map((item) => item.weightKg);
+
+    assert.deepEqual(mapped(entry("2026-08-18", 74000, 2000)), []);
+    assert.deepEqual(mapped(entry("2026-08-19", 75000, 1000), entry("2026-08-18", 74000, 2000)), [75]);
+  });
+
   it("returns null for a day with no weigh-in at all", async () => {
     const client = fakeClient({ getDailyWeightData: async () => ({ dateWeightList: [] }) });
     const { mapped } = await fetchBodyCompositionDay(client, DATE);

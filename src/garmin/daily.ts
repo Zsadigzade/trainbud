@@ -124,12 +124,15 @@ export function mapWeightData(
 ): BodyCompositionEntry[] {
   // Several weigh-ins can share a day; the latest one is the day's figure. The
   // order of the list is not documented, so its timestamps decide.
-  const latest = [...weightData.dateWeightList]
+  // An entry for another day is not this day's weight; that day is asked for itself.
+  const day = formatIsoDate(date);
+  const latest = weightData.dateWeightList
+    .filter((entry) => !entry.calendarDate || entry.calendarDate === day)
     .sort((a, b) => (a.timestampGMT ?? 0) - (b.timestampGMT ?? 0))
     .slice(-1);
 
   return latest.map((entry) => ({
-    date: entry.calendarDate || formatIsoDate(date),
+    date: day,
     weightKg: gramsToKg(entry.weight),
     bodyFatPercent: entry.bodyFat ?? null,
     muscleMassKg: gramsToKg(entry.muscleMass),
