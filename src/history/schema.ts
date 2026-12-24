@@ -105,6 +105,10 @@ export const HISTORY_SCHEMA = `
     fetched_at INTEGER NOT NULL,
     outcome    TEXT    NOT NULL,
     failed_at  INTEGER,
+    -- Whether the day was over when it was read, judged in the zone of that moment.
+    settled    INTEGER,
+    -- The earliest date an activity request covered.
+    covered_from TEXT,
     PRIMARY KEY (date, source)
   );
 

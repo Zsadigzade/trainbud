@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { DateTime } from "luxon";
+import Database from "better-sqlite3";
 import { pendingWork, runIngest } from "../src/history/ingest.js";
 import {
   closeHistoryDb,
@@ -544,6 +545,66 @@ describe("requests are ordered by when they were made, not by the clock", () => 
     await run(client("Old name", () => run(client("New name"))));
 
     assert.equal(getActivitiesBetween("2026-08-19", "2026-08-19")[0]?.name, "New name");
+  });
+});
+
+describe("what a checkpoint remembers about its request", () => {
+  beforeEach(() => {
+    freshDb();
+  });
+
+  after(() => {
+    closeHistoryDb();
+  });
+
+  it("still rereads a day read unfinished after the time zone moved", async () => {
+    await runIngest(fakeClient(newCounts()), {
+      days: 2,
+      delayMs: 0,
+      sources: ["sleep"],
+      now: DateTime.fromISO("2026-08-15T23:00:00", { zone: "UTC-7" }),
+    });
+
+    const later = DateTime.fromISO("2026-08-25T12:00:00", { zone: "UTC+2" });
+    const planned = pendingWork({ days: 12, sources: ["sleep"], now: later });
+
+    assert.ok(planned.some((unit) => unit.date === "2026-08-14"));
+  });
+
+  it("does not let a short activity request stand in for a longer one", async () => {
+    const client = { getActivities: async () => [] } as unknown as GarminConnectInstance;
+    const plan = (days: number) =>
+      pendingWork({ days, sources: ["activities"], now: NOW.plus({ minutes: 5 }) }).length;
+
+    await runIngest(client, { days: 1, delayMs: 0, sources: ["activities"], now: NOW });
+    assert.equal(plan(30), 1);
+
+    await runIngest(client, { days: 30, delayMs: 0, sources: ["activities"], now: NOW });
+    assert.equal(plan(30), 0);
+    assert.equal(plan(1), 0);
+  });
+
+  it("adds its columns to a database made before them", () => {
+    const file = path.join(directory, "old-checkpoints.db");
+    closeHistoryDb();
+    const old = new Database(file);
+    old.exec(`CREATE TABLE ingest_day (date TEXT NOT NULL, source TEXT NOT NULL,
+      fetched_at INTEGER NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY (date, source));
+      INSERT INTO ingest_day VALUES ('2026-08-01', 'sleep', ${NOW.toUnixInteger()}, 'data'),
+        ('2026-08-19', 'activities', ${NOW.toUnixInteger()}, 'data');`);
+    old.close();
+
+    openHistoryDb(file);
+
+    // No stored fact: the day is judged as before, the activity list is asked once more.
+    const planned = (source: "sleep" | "activities") =>
+      pendingWork({ days: 19, sources: [source], now: NOW }).map((unit) => unit.date);
+    assert.ok(!planned("sleep").includes("2026-08-01"));
+    assert.deepEqual(planned("activities"), ["2026-08-19"]);
+    markIngested("2026-08-19", "activities", "data", NOW.toUnixInteger(), {
+      coveredFrom: "2026-08-01",
+    });
+    assert.deepEqual(planned("activities"), []);
   });
 });
 

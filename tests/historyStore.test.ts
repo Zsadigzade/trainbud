@@ -183,7 +183,7 @@ describe("history store", () => {
       markIngested("2026-08-19", "sleep", "error", 2000);
       assert.deepEqual(
         { ...getIngestCheckpoint("2026-08-19", "sleep") },
-        { fetchedAt: 1000, outcome: "data", failedAt: 2000 }
+        { fetchedAt: 1000, outcome: "data", failedAt: 2000, settled: null, coveredFrom: null }
       );
     } finally {
       closeHistoryDb();

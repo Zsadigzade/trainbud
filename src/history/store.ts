@@ -164,28 +164,39 @@ function addMissingColumns(database: Database.Database): void {
   const wanted: Array<{ table: string; column: string; definition: string }> = [
     { table: "context_entry", column: "mutes", definition: "TEXT" },
     { table: "ingest_day", column: "failed_at", definition: "INTEGER" },
+    { table: "ingest_day", column: "settled", definition: "INTEGER" },
+    { table: "ingest_day", column: "covered_from", definition: "TEXT" },
   ];
 
-  for (const { table, column, definition } of wanted) {
-    const missing = (): boolean => {
-      const columns = database.prepare(`PRAGMA table_info(${table})`).all() as Array<{
-        name: string;
-      }>;
-      return columns.length > 0 && !columns.some((existing) => existing.name === column);
-    };
-
-    if (missing()) {
-      // Looked at again under the write lock: the server and a backfill can both
-      // be the first to open an old file, and the second ALTER would throw.
-      database
-        .transaction(() => {
-          if (missing()) {
-            database.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
-          }
-        })
-        .immediate();
+  const missing = () => {
+    const existing = new Map<string, string[]>();
+    for (const { table } of wanted) {
+      if (!existing.has(table)) {
+        const columns = database.prepare(`PRAGMA table_info(${table})`).all() as Array<{
+          name: string;
+        }>;
+        existing.set(table, columns.map((column) => column.name));
+      }
     }
+    return wanted.filter(({ table, column }) => {
+      const columns = existing.get(table) ?? [];
+      return columns.length > 0 && !columns.includes(column);
+    });
+  };
+
+  if (missing().length === 0) {
+    return;
   }
+
+  // Looked at again under the write lock: the server and a backfill can both
+  // be the first to open an old file, and the second ALTER would throw.
+  database
+    .transaction(() => {
+      for (const { table, column, definition } of missing()) {
+        database.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+      }
+    })
+    .immediate();
 }
 
 function getDb(): Database.Database {
@@ -480,6 +491,9 @@ export interface IngestCheckpoint {
   outcome: IngestOutcome;
   /** When a later read of an already answered day last failed. */
   failedAt: number | null;
+  /** 1 or 0 as judged when the day was read; null on rows from before it was kept. */
+  settled: number | null;
+  coveredFrom: string | null;
 }
 
 /** A failed read never replaces an earlier answer; it only records when it failed. */
@@ -487,20 +501,29 @@ export function markIngested(
   date: string,
   source: IngestSource,
   outcome: IngestOutcome,
-  fetchedAt = nowSeconds()
+  fetchedAt = nowSeconds(),
+  facts: { settled?: boolean; coveredFrom?: string } = {}
 ): void {
   const update =
     outcome === "error"
       ? "failed_at = excluded.fetched_at"
-      : "fetched_at = excluded.fetched_at, outcome = excluded.outcome";
+      : `fetched_at = excluded.fetched_at, outcome = excluded.outcome,
+         settled = excluded.settled, covered_from = excluded.covered_from`;
 
   getDb()
     .prepare(
-      `INSERT INTO ingest_day (date, source, fetched_at, outcome)
-       VALUES (?, ?, ?, ?)
+      `INSERT INTO ingest_day (date, source, fetched_at, outcome, settled, covered_from)
+       VALUES (?, ?, ?, ?, ?, ?)
        ON CONFLICT(date, source) DO UPDATE SET ${update}`
     )
-    .run(date, source, fetchedAt, outcome);
+    .run(
+      date,
+      source,
+      fetchedAt,
+      outcome,
+      facts.settled === undefined ? null : Number(facts.settled),
+      facts.coveredFrom ?? null
+    );
 }
 
 export function getIngestCheckpoint(
@@ -509,7 +532,7 @@ export function getIngestCheckpoint(
 ): IngestCheckpoint | null {
   const row = getDb()
     .prepare(
-      "SELECT fetched_at AS fetchedAt, outcome, failed_at AS failedAt FROM ingest_day WHERE date = ? AND source = ?"
+      "SELECT fetched_at AS fetchedAt, outcome, failed_at AS failedAt, settled, covered_from AS coveredFrom FROM ingest_day WHERE date = ? AND source = ?"
     )
     .get(date, source) as IngestCheckpoint | undefined;
 
@@ -520,7 +543,7 @@ export function getIngestCheckpoint(
 export function listIngestedDates(source: IngestSource): Map<string, IngestCheckpoint> {
   const rows = getDb()
     .prepare(
-      "SELECT date, fetched_at AS fetchedAt, outcome, failed_at AS failedAt FROM ingest_day WHERE source = ?"
+      "SELECT date, fetched_at AS fetchedAt, outcome, failed_at AS failedAt, settled, covered_from AS coveredFrom FROM ingest_day WHERE source = ?"
     )
     .all(source) as Array<IngestCheckpoint & { date: string }>;
 

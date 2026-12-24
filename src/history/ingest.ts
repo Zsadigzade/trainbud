@@ -156,6 +156,16 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+/** Whether a reading of `date` taken at `takenAt` came after the day was over for good. */
+function isSettled(date: string, takenAt: number, zone: DateTime["zone"]): boolean {
+  const day = DateTime.fromISO(date, { zone });
+  return takenAt >= day.plus({ days: SETTLED_AFTER_DAYS }).toUnixInteger();
+}
+
+function activityWindowStart(today: DateTime, days: number): string {
+  return today.minus({ days: days - 1 }).toISODate() ?? "";
+}
+
 /**
  * A day inside the stale window is never a final answer: a sleep score
  * finalizes hours after waking, VO2 max is recomputed after a qualifying
@@ -187,7 +197,12 @@ function shouldFetch(
 
   const day = DateTime.fromISO(date, { zone: today.zone });
   const isNeverFinal = today.diff(day, "days").days < STALE_WINDOW_DAYS;
-  const settled = fetchedAt >= day.plus({ days: SETTLED_AFTER_DAYS }).toUnixInteger();
+  // The stored judgement wins: the zone may have changed since the day was read.
+  const settled =
+    fetchedAt > 0 &&
+    (checkpoint.settled === null
+      ? isSettled(date, fetchedAt, today.zone)
+      : checkpoint.settled === 1);
 
   if (!isNeverFinal) {
     return !settled && nowSeconds - failedAt >= REREAD_RETRY_SECONDS;
@@ -210,7 +225,11 @@ export function pendingWork(options: IngestOptions = {}): IngestUnit[] {
     // unit of work rather than one per day.
     if (source === "activities") {
       const date = today.toISODate();
-      if (date && shouldFetch(date, listIngestedDates(source).get(date), today, nowSeconds)) {
+      const checkpoint = listIngestedDates(source).get(date ?? "");
+      // A shorter request earlier in the hour does not answer for a longer one.
+      const coveredFrom = checkpoint?.coveredFrom;
+      const covered = !!coveredFrom && coveredFrom <= activityWindowStart(today, days);
+      if (date && (!covered || shouldFetch(date, checkpoint, today, nowSeconds))) {
         work.push({ date, source });
       }
       continue;
@@ -518,15 +537,16 @@ export async function runIngest(
 
     try {
       if (unit.source === "activities") {
-        const windowStart =
-          (options.now ?? DateTime.local())
-            .startOf("day")
-            .minus({ days: (options.days ?? DEFAULT_DAYS) - 1 })
-            .toISODate() ?? "";
+        const windowStart = activityWindowStart(
+          (options.now ?? DateTime.local()).startOf("day"),
+          options.days ?? DEFAULT_DAYS
+        );
 
         const stored = await ingestActivities(client, windowStart, stampedAt, options.captureDir);
 
-        markIngested(unit.date, unit.source, stored > 0 ? "data" : "empty", stampedAt);
+        markIngested(unit.date, unit.source, stored > 0 ? "data" : "empty", stampedAt, {
+          coveredFrom: windowStart,
+        });
         result.fetched += 1;
         done += 1;
         options.onProgress?.({
@@ -574,7 +594,9 @@ export async function runIngest(
           if (day === unit.date || (metrics.length > 0 && claimWrite(day, unit.source, request))) {
             putMetrics(day, metrics, requestedAt, DAY_KINDS[unit.source]);
           }
-          markIngested(unit.date, unit.source, answered, requestedAt);
+          markIngested(unit.date, unit.source, answered, requestedAt, {
+            settled: isSettled(unit.date, requestedAt, (options.now ?? DateTime.local()).zone),
+          });
         })
         .immediate();
       outcome = answered;
