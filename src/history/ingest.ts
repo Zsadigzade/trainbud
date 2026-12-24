@@ -24,6 +24,7 @@ import {
   pruneRawPayloads,
   putActivities,
   putMetrics,
+  getIngestCheckpoint,
   type IngestCheckpoint,
 } from "./store.js";
 import type { IngestOutcome, IngestSource, MetricKind } from "./schema.js";
@@ -452,6 +453,20 @@ async function ingestActivities(
   return stored;
 }
 
+/**
+ * Whether a request made after this one has already stored its answer. A stamp
+ * ahead of the clock does not count, for the same reason as in shouldFetch.
+ */
+function answeredSince(unit: IngestUnit, requestedAt: number): boolean {
+  const stored = getIngestCheckpoint(unit.date, unit.source);
+  return (
+    stored !== null &&
+    stored.outcome !== "error" &&
+    stored.fetchedAt > requestedAt &&
+    stored.fetchedAt <= DateTime.now().toUnixInteger()
+  );
+}
+
 export async function runIngest(
   client: GarminConnectInstance,
   options: IngestOptions = {}
@@ -494,6 +509,9 @@ export async function runIngest(
     }
 
     let outcome: IngestOutcome;
+    // When this day is asked for, not when the run began: a long backfill and
+    // the hourly run overlap, and the later request holds the newer answer.
+    const requestedAt = (options.now ?? DateTime.local()).toUnixInteger();
 
     try {
       if (unit.source === "activities") {
@@ -540,11 +558,17 @@ export async function runIngest(
       // One transaction: a crash between these must not leave a day archived
       // or measured without its checkpoint. Only an answer replaces the day; a
       // failed request lands in the catch below and leaves every number alone.
-      getHistoryDb().transaction(() => {
-        appendRawPayload(unit.date, unit.source, raw, stampedAt);
-        putMetrics(measuredOn ?? unit.date, metrics, stampedAt, DAY_KINDS[unit.source]);
-        markIngested(unit.date, unit.source, answered, stampedAt);
-      })();
+      // IMMEDIATE, so another process cannot write between the look and the writes.
+      getHistoryDb()
+        .transaction(() => {
+          if (answeredSince(unit, requestedAt)) {
+            return;
+          }
+          appendRawPayload(unit.date, unit.source, raw, requestedAt);
+          putMetrics(measuredOn ?? unit.date, metrics, requestedAt, DAY_KINDS[unit.source]);
+          markIngested(unit.date, unit.source, answered, requestedAt);
+        })
+        .immediate();
       outcome = answered;
       result.fetched += 1;
 

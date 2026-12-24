@@ -435,6 +435,45 @@ describe("a re-read replaces what the day held", () => {
   });
 });
 
+// The server's hourly run and `trainbud backfill` can read the same day at once.
+describe("two writers on one day", () => {
+  beforeEach(() => {
+    freshDb();
+  });
+
+  after(() => {
+    closeHistoryDb();
+  });
+
+  const scale = (weight: number, meanwhile?: () => Promise<void>) =>
+    ({
+      getDailyWeightData: async () => {
+        await meanwhile?.();
+        return { dateWeightList: [{ calendarDate: "2026-08-19", weight, timestampGMT: 1 }] };
+      },
+    }) as unknown as GarminConnectInstance;
+
+  const options = (minutesLater: number) => ({
+    days: 1,
+    delayMs: 0,
+    sources: ["body_composition" as const],
+    now: NOW.plus({ minutes: minutesLater }),
+  });
+
+  it("keeps the newer answer when an older request returns last", async () => {
+    // Asked first, answered last: the second run starts and ends in between.
+    const slow = scale(74000, async () => {
+      await runIngest(scale(75000), options(1));
+    });
+
+    await runIngest(slow, options(0));
+
+    assert.deepEqual(getMetricSeries("weight_kg", "2026-08-19", "2026-08-19"), [
+      { date: "2026-08-19", value: 75 },
+    ]);
+  });
+});
+
 // The watch has a purchase date. Walking newest-first, a long unbroken run of
 // empty days means the device did not exist yet, and every older request is
 // spent against an account for nothing.
