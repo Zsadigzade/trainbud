@@ -1,11 +1,16 @@
 import { describe, it, before, after } from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import type { HttpMcpServer } from "../src/httpServer.js";
+import { stubOfflineGarmin } from "./offlineGarmin.js";
 
 describe("watch token scope", () => {
   const apiKey = "scope-test-api-key";
   const baseUrl = "http://127.0.0.1:3879";
   const previous = { ...process.env };
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), "trainbud-scope-"));
   let server: HttpMcpServer;
   let token: string;
   let id: number;
@@ -17,6 +22,10 @@ describe("watch token scope", () => {
     process.env.TRAINBUD_API_KEY = apiKey;
     process.env.TRAINBUD_PORT = "3879";
     process.env.TRAINBUD_HOST = "127.0.0.1";
+    // Set before the imports, for a run of this file on its own.
+    process.env.TRAINBUD_CACHE_PATH = path.join(directory, "cache.db");
+    process.env.TRAINBUD_LOG_PATH = path.join(directory, "server.log");
+    await stubOfflineGarmin();
     const mod = await import("../src/httpServer.js");
     appDb = await import("../src/appDb.js");
     ({ id, token } = appDb.createDeviceToken("scope-test"));
@@ -101,8 +110,11 @@ describe("watch token scope", () => {
     assert.equal((await call("POST", "/api/mute", token)).status, 400);
     assert.equal((await call("POST", "/api/prompt", token)).status, 400);
     assert.equal((await call("GET", "/api/prompt/nope", token)).status, 404);
-    assert.equal((await call("POST", "/api/watch", token)).status, 405);
-    appDb.revokeDeviceToken(id);
+    // GET: the route answers 405 to a POST before it looks at the credential.
+    assert.equal((await call("GET", "/api/watch")).status, 401);
+    assert.equal((await call("GET", "/api/watch", token)).status, 200);
+    assert.equal(appDb.revokeDeviceToken(id), true);
+    assert.equal((await call("GET", "/api/watch", token)).status, 401);
     assert.equal((await call("GET", "/api/prompt/nope", token)).status, 401);
   });
 
