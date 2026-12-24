@@ -160,15 +160,16 @@ describe("ingest planning", () => {
   it("keeps a good checkpoint when the re-read fails, and tries again a day later", async () => {
     const morning = DateTime.fromISO("2026-08-14T08:00:00", { zone: "utc" }).toUnixInteger();
     markIngested("2026-08-14", "sleep", "data", morning);
-    // Every other day the runs below can see is already answered.
-    const answered = NOW.plus({ days: 3 }).toUnixInteger();
-    for (const day of [12, 13, 15, 16, 17, 18, 19, 20, 21]) {
-      markIngested(`2026-08-${day}`, "sleep", "data", answered);
-    }
-    const counts = newCounts();
+    const asked: string[] = [];
+    const failing = {
+      getSleepData: async (date: Date) => {
+        asked.push(DateTime.fromJSDate(date).toISODate() ?? "");
+        throw new Error("Connect said no");
+      },
+    } as unknown as GarminConnectInstance;
 
     for (let hour = 0; hour < 48; hour += 1) {
-      await runIngest(fakeClient(counts, { failSleep: true }), {
+      await runIngest(failing, {
         days: 8,
         delayMs: 0,
         sources: ["sleep"],
@@ -177,7 +178,7 @@ describe("ingest planning", () => {
     }
 
     assert.equal(getIngestCheckpoint("2026-08-14", "sleep")?.outcome, "data");
-    assert.equal(counts.sleep, 2);
+    assert.equal(asked.filter((date) => date === "2026-08-14").length, 2);
   });
 
   // A daily sync last reads a day two to three days after it began; asking
@@ -195,6 +196,23 @@ describe("ingest planning", () => {
     const work = pendingWork({ days: 1, sources: ["sleep"], now: NOW });
 
     assert.equal(work.length, 0);
+  });
+
+  // The clock ran a week ahead while these were read, then it was set right.
+  // A stamp from the future says nothing about the day.
+  it("does not trust a checkpoint stamped later than now", () => {
+    const ahead = NOW.plus({ days: 7 }).toUnixInteger();
+    const morning = DateTime.fromISO("2026-08-13T08:00:00", { zone: "utc" }).toUnixInteger();
+    markIngested("2026-08-18", "sleep", "data", ahead);
+    markIngested("2026-08-14", "sleep", "data", ahead);
+    markIngested("2026-08-13", "sleep", "data", morning);
+    markIngested("2026-08-13", "sleep", "error", ahead);
+
+    const work = pendingWork({ days: 7, sources: ["sleep"], now: NOW }).map((item) => item.date);
+
+    assert.ok(work.includes("2026-08-18"), "a recent day waits a week for its re-read");
+    assert.ok(work.includes("2026-08-14"), "an old day counts as settled for ever");
+    assert.ok(work.includes("2026-08-13"), "a failed re-read waits a week for its retry");
   });
 });
 

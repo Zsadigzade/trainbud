@@ -178,15 +178,20 @@ function shouldFetch(
     return true;
   }
 
+  // A stamp later than now came from a clock that ran ahead and was set back; it proves nothing.
+  const trusted = (stamp: number) => (stamp > nowSeconds ? 0 : stamp);
+  const fetchedAt = trusted(checkpoint.fetchedAt);
+  const failedAt = trusted(checkpoint.failedAt ?? 0);
+
   const day = DateTime.fromISO(date, { zone: today.zone });
   const isNeverFinal = today.diff(day, "days").days < STALE_WINDOW_DAYS;
-  const settled = checkpoint.fetchedAt >= day.plus({ days: SETTLED_AFTER_DAYS }).toUnixInteger();
+  const settled = fetchedAt >= day.plus({ days: SETTLED_AFTER_DAYS }).toUnixInteger();
 
   if (!isNeverFinal) {
-    return !settled && nowSeconds - (checkpoint.failedAt ?? 0) >= REREAD_RETRY_SECONDS;
+    return !settled && nowSeconds - failedAt >= REREAD_RETRY_SECONDS;
   }
 
-  return nowSeconds - checkpoint.fetchedAt >= STALE_RECHECK_SECONDS;
+  return nowSeconds - fetchedAt >= STALE_RECHECK_SECONDS;
 }
 
 export function pendingWork(options: IngestOptions = {}): IngestUnit[] {
