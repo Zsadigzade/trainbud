@@ -633,6 +633,22 @@ describe("activity ingest", () => {
     assert.equal(calls.length, 1, "should not have asked for a second page");
   });
 
+  // 30 days are today and the 29 before it, the same dates the other sources get.
+  it("stores nothing older than the window", async () => {
+    await runIngest(pagingClient([[1, 29, 30, 200]], []), {
+      days: 30,
+      delayMs: 0,
+      sources: ["activities"],
+      now: NOW,
+    });
+
+    const stored = getActivitiesBetween("2000-01-01", "2100-01-01").map((item) => item.date);
+    assert.deepEqual(
+      stored.sort(),
+      [29, 1].map((days) => NOW.startOf("day").minus({ days }).toISODate())
+    );
+  });
+
   // A page shorter than the page size is already the end of the list.
   it("does not ask for another page after a short one", async () => {
     const calls: Array<[number, number]> = [];

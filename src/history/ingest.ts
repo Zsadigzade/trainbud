@@ -432,8 +432,10 @@ async function ingestActivities(
     }
 
     const mapped = activities.map(mapActivity);
-    putActivities(mapped, stampedAt);
-    stored += mapped.length;
+    // A page reaches past the window; only what was asked for is stored.
+    const inWindow = mapped.filter((activity) => activityStartDate(activity) >= windowStart);
+    putActivities(inWindow, stampedAt);
+    stored += inWindow.length;
 
     if (captureDir) {
       writeFixture(captureDir, "activities", `page-${page}`, activities);
@@ -518,7 +520,7 @@ export async function runIngest(
         const windowStart =
           (options.now ?? DateTime.local())
             .startOf("day")
-            .minus({ days: options.days ?? DEFAULT_DAYS })
+            .minus({ days: (options.days ?? DEFAULT_DAYS) - 1 })
             .toISODate() ?? "";
 
         const stored = await ingestActivities(client, windowStart, stampedAt, options.captureDir);
