@@ -189,31 +189,53 @@ describe("history store", () => {
   });
 
   // The server and `trainbud backfill` can both be the first to open an old file.
-  it("accepts a column that another process added after the check", () => {
+  it("rechecks the column under a write lock after another process adds it", () => {
     const file = path.join(directory, "old-race.db");
-    const other = new Database(file);
+    const other = new Database(file, { timeout: 0 });
     other.exec("CREATE TABLE ingest_day (date TEXT, source TEXT, fetched_at INTEGER, outcome TEXT)");
     closeHistoryDb();
 
     const prepare = Database.prototype.prepare;
-    let raced = false;
+    const transaction = Database.prototype.transaction;
+    const checks: boolean[] = [];
+    let added = false;
     Database.prototype.prepare = function (this: Database.Database, sql: string) {
       // Typed by hand: .call drops prepare's default type argument, and the
       // statement became a union whose all() demands a parameter.
       const statement: Database.Statement = prepare.call(this, sql);
-      if (raced || sql !== "PRAGMA table_info(ingest_day)") {
+      if (sql !== "PRAGMA table_info(ingest_day)") {
         return statement;
       }
-      raced = true;
-      const before = statement.all();
-      other.exec("ALTER TABLE ingest_day ADD COLUMN failed_at INTEGER");
-      return { all: () => before } as unknown as typeof statement;
+      return {
+        all: () => {
+          checks.push(this.inTransaction);
+          if (checks.length === 2) {
+            // A deferred transaction would let the other writer in here.
+            assert.throws(() => other.exec("BEGIN IMMEDIATE"), { code: "SQLITE_BUSY" });
+          }
+          return statement.all();
+        },
+      } as unknown as typeof statement;
     } as typeof prepare;
+
+    Database.prototype.transaction = function (
+      this: Database.Database, fn: Parameters<typeof transaction>[0]
+    ) {
+      // The first real PRAGMA result has reached the caller. Let the other
+      // connection win before this connection takes its write lock.
+      if (checks.length === 1 && !added) {
+        other.exec("ALTER TABLE ingest_day ADD COLUMN failed_at INTEGER");
+        added = true;
+      }
+      return transaction.call(this, fn);
+    } as typeof transaction;
 
     try {
       openHistoryDb(file);
-      assert.equal(raced, true);
+      assert.equal(added, true);
+      assert.deepEqual(checks, [false, true]);
     } finally {
+      Database.prototype.transaction = transaction;
       Database.prototype.prepare = prepare;
       other.close();
       closeHistoryDb();
