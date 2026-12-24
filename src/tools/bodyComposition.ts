@@ -6,7 +6,7 @@ import type { WeightDataResponse } from "../garmin/garminApiTypes.js";
 import type { BodyCompositionEntry, ToolResult } from "../garmin/types.js";
 import type { BodyCompositionPayload, StoredProvenance } from "./payloads.js";
 import type { ToolDefinition } from "./types.js";
-import { mapInBatches } from "../utils/batch.js";
+import { fetchEachDay } from "../garmin/partial.js";
 import { fetchDaysOrStore, isPartialOrStored, storedFetchNote } from "../history/fallback.js";
 import { calculateTrend, getDateRange } from "../utils/helpers.js";
 
@@ -28,11 +28,15 @@ async function fetchBodyComposition(
     dates,
     source: "body_composition",
     live: async () => {
-      const batches = await withGarminClient(async (client) =>
-        mapInBatches(dates, async (date) => (await fetchBodyCompositionDay(client, date)).mapped ?? [])
+      const fetched = await withGarminClient(async (client) =>
+        fetchEachDay(
+          dates,
+          async (date) => (await fetchBodyCompositionDay(client, date)).mapped,
+          "body-composition"
+        )
       );
 
-      return { values: batches.flat(), unreachableDays: 0, requestedDays: dates.length };
+      return { ...fetched, values: fetched.values.flat() };
     },
     fromRaw: (date, payload) => mapWeightData(date, payload as WeightDataResponse)[0] ?? null,
     fromMetrics: (date, metrics) => {
@@ -76,7 +80,7 @@ function delta(
 export function buildBodyCompositionPayload(
   entries: BodyCompositionEntry[],
   requestedDays: number,
-  stored: StoredProvenance = {
+  stored: StoredProvenance & { unreachableDays?: number } = {
     storedDays: 0,
     storedThrough: null,
     storedWindowMoved: false,
@@ -93,6 +97,7 @@ export function buildBodyCompositionPayload(
   return {
     requestedDays,
     recordedDays: entries.length,
+    unreachableDays: stored.unreachableDays ?? 0,
     current,
     baseline,
     weightDeltaKg: delta(current?.weightKg, baseline?.weightKg),
@@ -111,7 +116,7 @@ export function renderBodyCompositionText(payload: BodyCompositionPayload): stri
   const note = storedFetchNote(
     {
       values: payload.entries,
-      unreachableDays: 0,
+      unreachableDays: payload.unreachableDays,
       requestedDays: payload.requestedDays,
       storedDays: payload.storedDays,
       storedThrough: payload.storedThrough,

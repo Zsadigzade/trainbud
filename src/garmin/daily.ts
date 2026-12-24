@@ -78,7 +78,11 @@ export function mapHeartRateData(
 
   const averageHeartRate = samples.length > 0 ? average(samples) : null;
 
-  if (heartRate.restingHeartRate == null && averageHeartRate == null) {
+  if (
+    heartRate.restingHeartRate == null &&
+    heartRate.maxHeartRate == null &&
+    averageHeartRate == null
+  ) {
     return null;
   }
 

@@ -65,7 +65,7 @@ export function partialFetchNote(result: DayFetchResult<unknown>, noun: string):
     return "";
   }
 
-  if (result.values.length === 0) {
+  if (result.unreachableDays >= result.requestedDays) {
     return `Could not reach Garmin for any of the last ${result.requestedDays} ${noun}. This is not the same as having no ${noun} recorded — try again shortly.`;
   }
 

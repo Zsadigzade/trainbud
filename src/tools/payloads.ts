@@ -129,6 +129,8 @@ export interface RecoveryPayload {
 export interface BodyCompositionPayload extends StoredProvenance {
   requestedDays: number;
   recordedDays: number;
+  /** Days whose request failed, as opposed to days with nothing measured. */
+  unreachableDays: number;
   current: BodyCompositionEntry | null;
   baseline: BodyCompositionEntry | null;
   weightDeltaKg: number | null;
