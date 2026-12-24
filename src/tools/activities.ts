@@ -1,7 +1,7 @@
 import { appConfig } from "../config.js";
 import { buildToolCacheKey, withCache } from "../garmin/cache.js";
 import { withGarminClient } from "../garmin/client.js";
-import { mapActivity } from "../garmin/daily.js";
+import { garminData, mapActivity } from "../garmin/daily.js";
 import type { ActivitySummary, ToolResult } from "../garmin/types.js";
 import type { ActivitiesRangePayload, LatestActivityPayload } from "./payloads.js";
 import type { ToolDefinition } from "./types.js";
@@ -44,7 +44,7 @@ export function formatActivitySummary(
 
 async function fetchActivitiesPage(start: number, limit: number): Promise<ActivitySummary[]> {
   return withGarminClient(async (client) => {
-    const activities = await client.getActivities(start, limit);
+    const activities = garminData(await client.getActivities(start, limit));
     return activities.map(mapActivity);
   });
 }

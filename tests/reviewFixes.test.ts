@@ -126,3 +126,20 @@ it("dates an answer by when it was asked for, across midnight", async (t) => {
   const { data } = await getRecoveryStatus({});
   assert.equal(data.date, "2026-08-19");
 });
+
+it("does not score recovery from a maintenance page", async (t) => {
+  await stubOfflineGarmin();
+  const { getGarminClient } = await import("../src/garmin/client.js");
+  const { getRecoveryStatus } = await import("../src/tools/recovery.js");
+  const { openHistoryDb, putMetrics } = await import("../src/history/store.js");
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 8, 10, 12).getTime() });
+  openHistoryDb();
+  putMetrics("2026-09-09", [{ kind: "sleep_seconds", value: 27000 }]);
+
+  const page = (async () => "<html>Scheduled maintenance</html>") as never;
+  t.mock.method(await getGarminClient(), "getSleepData", page);
+  t.mock.method(await getGarminClient(), "getHeartRate", page);
+  const { data } = await getRecoveryStatus({});
+
+  assert.equal(data.storedThrough, "2026-09-09");
+});

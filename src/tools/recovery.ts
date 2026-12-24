@@ -5,6 +5,7 @@ import { logger } from "../utils/logger.js";
 import { appConfig } from "../config.js";
 import { buildToolCacheKey, withCache } from "../garmin/cache.js";
 import { withGarminClient } from "../garmin/client.js";
+import { garminData } from "../garmin/daily.js";
 import type { RecoveryStatusResult, RecoveryWeights, ToolResult } from "../garmin/types.js";
 import type { RecoveryPayload } from "./payloads.js";
 import type { ToolDefinition } from "./types.js";
@@ -268,14 +269,14 @@ async function fetchRecoverySignals(): Promise<RecoverySignals> {
       let sleepData: SleepData = { dailySleepDTO: undefined };
 
       for (const date of candidates) {
-        const candidate = await client.getSleepData(date);
+        const candidate = garminData(await client.getSleepData(date));
         if (candidate.dailySleepDTO) {
           sleepData = candidate;
           break;
         }
       }
 
-      const heartRate = await client.getHeartRate(today);
+      const heartRate = garminData(await client.getHeartRate(today));
 
       return {
         sleepData,

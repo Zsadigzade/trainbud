@@ -38,6 +38,20 @@ export interface DailyFetch<T> {
   mapped: T | null;
 }
 
+// SECTION: What counts as an answer
+
+/**
+ * Every Garmin response goes through this before anything reads it. A 200 that
+ * carries text, such as a maintenance page, is a failed request and not a day
+ * with nothing in it. "" and null are what a 204 leaves, a real empty answer.
+ */
+export function garminData<T>(answer: T): T {
+  if (typeof answer === "string" && answer.trim() !== "") {
+    throw new Error("Garmin answered with a page instead of data");
+  }
+  return answer;
+}
+
 // SECTION: Mappers
 
 export function mapSleepData(date: Date, sleepData: SleepData): SleepNightSummary | null {
@@ -160,7 +174,7 @@ export async function fetchSleepDay(
   client: GarminConnectInstance,
   date: Date
 ): Promise<DailyFetch<SleepNightSummary>> {
-  const raw = await client.getSleepData(date);
+  const raw = garminData(await client.getSleepData(date));
   return { raw, mapped: mapSleepData(date, raw) };
 }
 
@@ -168,7 +182,7 @@ export async function fetchHeartRateDay(
   client: GarminConnectInstance,
   date: Date
 ): Promise<DailyFetch<HeartRateDaySummary>> {
-  const raw = await client.getHeartRate(date);
+  const raw = garminData(await client.getHeartRate(date));
   return { raw, mapped: mapHeartRateData(date, raw) };
 }
 
@@ -176,7 +190,7 @@ export async function fetchStressDay(
   client: GarminConnectInstance,
   date: Date
 ): Promise<DailyFetch<DailyStressSummary>> {
-  const raw = await fetchDailyStress(client, date);
+  const raw = garminData(await fetchDailyStress(client, date));
   return { raw, mapped: mapDailyStress(date, raw) };
 }
 
@@ -184,7 +198,7 @@ export async function fetchVo2MaxDay(
   client: GarminConnectInstance,
   date: Date
 ): Promise<DailyFetch<Vo2MaxEntry>> {
-  const raw = await fetchMaxMetrics(client, date);
+  const raw = garminData(await fetchMaxMetrics(client, date));
   return { raw, mapped: mapMaxMetrics(date, raw) };
 }
 
@@ -192,7 +206,7 @@ export async function fetchBodyCompositionDay(
   client: GarminConnectInstance,
   date: Date
 ): Promise<DailyFetch<BodyCompositionEntry[]>> {
-  const raw = await client.getDailyWeightData(date);
+  const raw = garminData(await client.getDailyWeightData(date));
   const mapped = mapWeightData(date, raw);
   return { raw, mapped: mapped.length > 0 ? mapped : null };
 }

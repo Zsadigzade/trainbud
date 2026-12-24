@@ -237,3 +237,35 @@ describe("daily body composition fetch", () => {
     assert.equal(mapped, null);
   });
 });
+
+describe("a 200 that is not data", () => {
+  const answering = (answer: unknown) => {
+    const get = async () => answer;
+    return {
+      getSleepData: get,
+      getHeartRate: get,
+      getDailyWeightData: get,
+      get,
+    } as unknown as GarminConnectInstance;
+  };
+  const fetchers = [fetchSleepDay, fetchHeartRateDay, fetchStressDay, fetchVo2MaxDay, fetchBodyCompositionDay];
+
+  it("is a failed request for every source", async () => {
+    for (const fetchDay of fetchers) {
+      await assert.rejects(
+        fetchDay(answering("<html>Scheduled maintenance</html>"), DATE),
+        /instead of data/,
+        fetchDay.name
+      );
+    }
+  });
+
+  // What a 204 leaves behind. The library itself refuses it for sleep and weight.
+  it("leaves an empty string or null a real empty answer", async () => {
+    for (const fetchDay of [fetchHeartRateDay, fetchStressDay, fetchVo2MaxDay]) {
+      for (const answer of ["", null]) {
+        assert.equal((await fetchDay(answering(answer), DATE)).mapped, null);
+      }
+    }
+  });
+});

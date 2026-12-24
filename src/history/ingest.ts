@@ -5,6 +5,7 @@ import {
   fetchSleepDay,
   fetchStressDay,
   fetchVo2MaxDay,
+  garminData,
 } from "../garmin/daily.js";
 import type { GarminConnectInstance } from "../garmin/garminConnect.js";
 import { mapActivity, mapSleepData } from "../garmin/daily.js";
@@ -450,7 +451,7 @@ async function ingestActivities(
 
   for (let page = 0; page < MAX_ACTIVITY_PAGES; page += 1) {
     const request = nextRequestNumber();
-    const activities = await client.getActivities(start, ACTIVITY_PAGE_SIZE);
+    const activities = garminData(await client.getActivities(start, ACTIVITY_PAGE_SIZE));
 
     if (activities.length === 0) {
       break;

@@ -876,3 +876,43 @@ describe("VO2 max lands on the day it was measured", () => {
     assert.equal(getIngestCheckpoint("2026-08-17", "vo2max")?.outcome, "empty");
   });
 });
+
+describe("a maintenance page instead of data", () => {
+  beforeEach(() => {
+    freshDb();
+  });
+
+  after(() => {
+    closeHistoryDb();
+  });
+
+  it("keeps the numbers and asks the day again", async () => {
+    const sources = ["sleep", "heart_rate", "stress", "vo2max", "activities"] as const;
+    const run = (client: GarminConnectInstance, hoursLater: number) =>
+      runIngest(client, {
+        days: 1,
+        delayMs: 0,
+        sources: [...sources],
+        now: NOW.plus({ hours: hoursLater }),
+      });
+    const rows = () =>
+      getHistoryDb().prepare("SELECT date, kind, value FROM daily_metric ORDER BY date, kind").all();
+
+    const working = { ...fakeClient(newCounts()), getActivities: async () => [] };
+    await run(working, 0);
+    const before = rows();
+    assert.ok(before.length > 0);
+
+    const page = async () => "<html>Scheduled maintenance</html>";
+    const result = await run(
+      { getSleepData: page, getHeartRate: page, get: page, getActivities: page } as unknown as GarminConnectInstance,
+      // Two days on: the day is over, so an answer now would settle it.
+      48
+    );
+
+    assert.deepEqual(rows(), before);
+    assert.equal(result.fetched, 0);
+    assert.equal(rawPayloadRevisions("2026-08-19", "heart_rate").length, 1);
+    assert.equal(getIngestCheckpoint("2026-08-19", "heart_rate")?.settled, 0);
+  });
+});
