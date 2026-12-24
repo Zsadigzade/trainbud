@@ -7,6 +7,7 @@ import { createHttpMcpServer, getRemoteConnectorInstructions } from "./httpServe
 import { assertGarminCredentials, appConfig, assertApiKey, deprecatedEnvNames } from "./config.js";
 import { DATA_DIR_NAME, LEGACY_DATA_DIR_NAME, migrateLegacyDataDir } from "./paths.js";
 import { configureLogger, logger } from "./utils/logger.js";
+import { MAX_RANGE_DAYS } from "./utils/helpers.js";
 import { protectStdout } from "./utils/stdio.js";
 import { packageVersion } from "./version.js";
 import { runSetup } from "./setup.js";
@@ -47,12 +48,12 @@ import {
  * was worse -- a NaN delay is not a pause, so the throttle between Garmin
  * requests silently disappeared on the one command that makes hundreds of them.
  */
-function positiveIntOption(name: string, min = 1) {
+function positiveIntOption(name: string, min = 1, max = Number.MAX_SAFE_INTEGER) {
   return (value: string): number => {
     const parsed = Number.parseInt(value, 10);
-    if (!Number.isFinite(parsed) || parsed < min) {
+    if (!Number.isFinite(parsed) || parsed < min || parsed > max) {
       throw new InvalidArgumentError(
-        `${name} must be a whole number of at least ${min}. Got "${value}".`
+        `${name} must be a whole number of at least ${min} and at most ${max}. Got "${value}".`
       );
     }
     return parsed;
@@ -279,7 +280,7 @@ async function runBackfill(options: {
       })
     : DEFAULT_SOURCES;
 
-  const days = options.days ?? 365;
+  const days = options.days ?? MAX_RANGE_DAYS;
   const delayMs = options.delayMs ?? 1000;
 
   console.log(
@@ -457,7 +458,7 @@ export function createCliProgram(): Command {
   program
     .command("backfill")
     .description("Fetch Garmin history into the local store — resumable, safe to interrupt")
-    .option("-d, --days <number>", "How many days back to fetch", positiveIntOption("--days"))
+    .option("-d, --days <number>", "How many days back to fetch", positiveIntOption("--days", 1, MAX_RANGE_DAYS))
     .option("--delay-ms <number>", "Delay between requests", positiveIntOption("--delay-ms", 0))
     .option(
       "-s, --source <name>",
