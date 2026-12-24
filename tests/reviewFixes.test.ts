@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -55,4 +56,40 @@ it("keeps the days that answered when one weight request fails", async (t) => {
 
   assert.deepEqual(data.entries.map((entry) => [entry.date, entry.weightKg]), [[today, 75]]);
   assert.equal(data.unreachableDays, 1);
+});
+
+// A test file run on its own has neither the runner's scratch paths nor its network guard.
+it("makes a standalone test safe before it can touch live data or spend money", async () => {
+  const stub = new URL("./offlineGarmin.ts", import.meta.url).href;
+  const script = `
+    const net = await import("node:net");
+    const { stubOfflineGarmin } = await import(${JSON.stringify(stub)});
+    await stubOfflineGarmin();
+    let blocked = false;
+    // 192.0.2.1 is reserved for documentation: nothing is there to reach.
+    try { net.connect(9, "192.0.2.1").on("error", () => {}).destroy(); } catch { blocked = true; }
+    console.log(JSON.stringify({ blocked, cache: process.env.TRAINBUD_CACHE_PATH,
+      session: process.env.TRAINBUD_SESSION_PATH, ai: process.env.ANTHROPIC_API_KEY,
+      speech: process.env.GROQ_API_KEY }));
+    process.exit(0);
+  `;
+  const live = path.resolve("never-created", "cache.db");
+  const out = execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      NODE_OPTIONS: "",
+      TRAINBUD_CACHE_PATH: live,
+      TRAINBUD_SESSION_PATH: live,
+      ANTHROPIC_API_KEY: "not-a-real-key",
+      GROQ_API_KEY: "not-a-real-key",
+    },
+  });
+  const seen = JSON.parse(out.trim().split("\n").at(-1) ?? "{}");
+
+  assert.equal(seen.blocked, true);
+  assert.ok(seen.cache.startsWith(os.tmpdir()), seen.cache);
+  assert.ok(seen.session.startsWith(os.tmpdir()), seen.session);
+  assert.equal(seen.ai, "");
+  assert.equal(seen.speech, "");
 });
