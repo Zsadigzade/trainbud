@@ -41,6 +41,18 @@ describe("GarminCache", () => {
     assert.equal(first, second);
   });
 
+  // "The last 7 nights" asked at 23:59 is a different question at 00:01.
+  it("does not serve yesterday's answer after midnight", (t) => {
+    cache = new GarminCache(path.join(tempDir, "cache.db"));
+    let clock = new Date(2026, 7, 19, 23, 59).getTime();
+    t.mock.method(Date, "now", () => clock);
+    cache.set("tool:params", { value: 1 }, 3600);
+
+    assert.deepEqual(cache.get("tool:params"), { value: 1 });
+    clock = new Date(2026, 7, 20, 0, 1).getTime();
+    assert.equal(cache.get("tool:params"), null);
+  });
+
   it("expires entries after ttl", () => {
     const dbPath = path.join(tempDir, "cache.db");
     cache = new GarminCache(dbPath);

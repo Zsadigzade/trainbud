@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { appConfig } from "../config.js";
-import { hashParams } from "../utils/helpers.js";
+import { formatIsoDate, hashParams } from "../utils/helpers.js";
 import { logger } from "../utils/logger.js";
 import { restrictExistingFile } from "../utils/secretFile.js";
 
@@ -69,7 +69,10 @@ export class GarminCache {
     }
 
     const expiresAt = row.cached_at + row.ttl;
-    if (Date.now() > expiresAt * 1000) {
+    // Answers count days back from today, so none outlives the date it was made on.
+    const fromEarlierDay =
+      formatIsoDate(new Date(row.cached_at * 1000)) !== formatIsoDate(new Date(Date.now()));
+    if (Date.now() > expiresAt * 1000 || fromEarlierDay) {
       this.delete(key);
       return null;
     }
