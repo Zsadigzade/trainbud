@@ -53,8 +53,9 @@ export async function getTrainingInsights(
   input: { days?: number }
 ): Promise<ToolResult<TrainingInsightsPayload>> {
   const days = input.days ?? 7;
-  const endDate = DateTime.now().toISODate() ?? "";
-  const startDate = DateTime.now().minus({ days }).toISODate() ?? "";
+  const today = DateTime.now();
+  const endDate = today.toISODate() ?? "";
+  const startDate = today.minus({ days: days - 1 }).toISODate() ?? "";
 
   const { activities: pool } = await getActivitiesPool();
   const ranged = filterActivitiesByRange(pool, startDate, endDate);
