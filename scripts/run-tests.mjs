@@ -29,15 +29,17 @@ const testDir = path.join(root, "tests");
  * therefore ALWAYS up, which would have turned an occasional hang into a suite
  * that never runs again.
  *
- * Pointing the cache path at a fresh temporary directory fixes the deadlock and
- * something worse that nobody had hit yet: a test that wrote through to the
- * developer's real database. An individual test that wants its own path still
- * sets one -- this is a default, not an override.
+ * Pointing the data paths at a fresh temporary directory fixes the deadlock and
+ * something worse: a test that wrote through to the developer's real database.
+ * Inherited values are replaced, under the old names too. An individual test
+ * that wants its own path sets one after this.
  */
 const scratchDir = mkdtempSync(path.join(os.tmpdir(), "trainbud-tests-"));
-process.env.TRAINBUD_CACHE_PATH ??= path.join(scratchDir, "cache.db");
-process.env.TRAINBUD_SESSION_PATH ??= path.join(scratchDir, "session.json");
-process.env.TRAINBUD_LOG_PATH ??= path.join(scratchDir, "trainbud.log");
+for (const prefix of ["TRAINBUD", "GARMIN"]) {
+  process.env[`${prefix}_CACHE_PATH`] = path.join(scratchDir, "cache.db");
+  process.env[`${prefix}_SESSION_PATH`] = path.join(scratchDir, "session.json");
+  process.env[`${prefix}_LOG_PATH`] = path.join(scratchDir, "trainbud.log");
+}
 
 // No test may reach the network; see no-network.mjs for the Garmin sign-ins
 // that made this necessary. NODE_OPTIONS rather than the argument list, so a
