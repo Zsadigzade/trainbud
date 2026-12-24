@@ -1,4 +1,5 @@
 import { mapInBatches } from "../utils/batch.js";
+import { isAuthError } from "./client.js";
 import { formatIsoDate } from "../utils/helpers.js";
 import { logger } from "../utils/logger.js";
 
@@ -32,11 +33,21 @@ export async function fetchEachDay<T, D>(
   source: string
 ): Promise<DayFetchResult<T>> {
   const failedDates: string[] = [];
+  let sessionRefused = false;
 
   const mapped = await mapInBatches(dates, async (date) => {
+    // The whole call is about to be run again with a new sign-in.
+    if (sessionRefused) {
+      return null;
+    }
     try {
       return await fetchOne(date);
     } catch (error) {
+      // Not a failed day: thrown so that `withGarminClient` signs in again.
+      if (isAuthError(error)) {
+        sessionRefused = true;
+        throw error;
+      }
       failedDates.push(date instanceof Date ? formatIsoDate(date) : String(date));
       logger.debug({ err: error, date: String(date), source }, "Day fetch failed");
       return null;

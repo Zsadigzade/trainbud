@@ -111,10 +111,9 @@ export async function getGarminClient(
     );
   }
 
+  // A forced sign-in starts its own login. The session in hand stays until it succeeds.
   if (forceAuth) {
-    clientInstance = await trackAuthRateLimit(() => authenticator(true));
-    clientPromise = Promise.resolve(clientInstance);
-    return clientInstance;
+    clientPromise = null;
   }
 
   if (!clientPromise) {
@@ -123,7 +122,7 @@ export async function getGarminClient(
     // every later call with the same rejected promise, so fixing the
     // credentials changed nothing until the process was restarted. Clear it on
     // rejection and let the next caller try again.
-    clientPromise = trackAuthRateLimit(() => authenticator(false))
+    clientPromise = trackAuthRateLimit(() => authenticator(forceAuth))
       .then((client) => {
         clientInstance = client;
         return client;
@@ -214,8 +213,10 @@ export function resetGarminClient(): void {
   clearCooldown();
 }
 
-function isAuthError(error: unknown): boolean {
-  if (!(error instanceof Error)) {
+/** A refused session. A rate limit or a server error is not one, whatever its body carries. */
+export function isAuthError(error: unknown): boolean {
+  // garmin-connect throws "ERROR: (<status>), <text>, <body>".
+  if (!(error instanceof Error) || toRateLimitError(error) || /^ERROR: \(5\d\d\)/.test(error.message)) {
     return false;
   }
 
@@ -259,12 +260,36 @@ function toRateLimitError(error: unknown): GarminApiError | null {
   );
 }
 
+/**
+ * Several tools run side by side and die with the same session. The first signs
+ * in again; the rest share that sign-in instead of each starting their own.
+ */
+let renewal: Promise<GarminConnectInstance> | null = null;
+
+function renewSession(
+  dead: GarminConnectInstance | undefined,
+  authenticator: Authenticator
+): Promise<GarminConnectInstance> {
+  if (clientInstance && clientInstance !== dead) {
+    return Promise.resolve(clientInstance);
+  }
+
+  if (!renewal) {
+    resetGarminSession();
+    renewal = getGarminClient(true, authenticator).finally(() => {
+      renewal = null;
+    });
+  }
+  return renewal;
+}
+
 export async function withGarminClient<T>(
   operation: (client: GarminConnectInstance) => Promise<T>,
   authenticator: Authenticator = defaultAuthenticator
 ): Promise<T> {
+  let client: GarminConnectInstance | undefined;
   try {
-    const client = await getGarminClient(false, authenticator);
+    client = await getGarminClient(false, authenticator);
     return await operation(client);
   } catch (error) {
     const rateLimitError = toRateLimitError(error);
@@ -285,9 +310,6 @@ export async function withGarminClient<T>(
     // refuses on its own: its cooldown check runs ahead of the `forceAuth`
     // branch, so no extra guard is needed here and adding one would put the
     // same decision in two places.
-    resetGarminSession();
-
-    const client = await getGarminClient(true, authenticator);
-    return await operation(client);
+    return await operation(await renewSession(client, authenticator));
   }
 }
