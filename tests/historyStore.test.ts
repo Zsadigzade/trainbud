@@ -287,7 +287,7 @@ describe("history store", () => {
     ]);
   });
 
-  it("takes all three measurements from the archive, missing ones included", () => {
+  it("takes all three measurements from the archive, each from the latest entry that has it", () => {
     const file = path.join(directory, "history.db");
     const day = (date: string, entries: object[]) => {
       appendRawPayload(date, "body_composition", { dateWeightList: entries });
@@ -309,7 +309,7 @@ describe("history store", () => {
     openHistoryDb(file);
 
     const rows = (date: string) => Object.fromEntries(getMetricsOn(date));
-    assert.deepEqual(rows("2024-11-06"), { weight_kg: 75, body_fat_pct: 19 });
+    assert.deepEqual(rows("2024-11-06"), { weight_kg: 75, body_fat_pct: 19, muscle_mass_kg: 60 });
     assert.ok(getIngestCheckpoint("2024-11-06", "body_composition"));
     // One empty answer must not destroy a measurement: the rows stay, and the
     // day is asked again, so Connect decides through the normal replace rule.

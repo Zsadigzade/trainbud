@@ -204,6 +204,21 @@ describe("daily body composition fetch", () => {
     assert.deepEqual(weights([at(74000), at(75000)]), [75]);
   });
 
+  it("takes each field from the latest weigh-in of the day that has it", () => {
+    const of = { calendarDate: "2026-08-19" };
+    const mapped = mapWeightData(DATE, {
+      dateWeightList: [
+        // A later manual entry with a weight only.
+        { ...of, weight: 70900, bodyFat: null, muscleMass: null, bmi: null, timestampGMT: 200 },
+        { ...of, weight: 70100, bodyFat: 15.1, muscleMass: 33100, bmi: 22.1, timestampGMT: 100 },
+      ],
+    });
+
+    assert.deepEqual(mapped, [
+      { date: "2026-08-19", weightKg: 70.9, bodyFatPercent: 15.1, muscleMassKg: 33.1, bmi: 22.1 },
+    ]);
+  });
+
   it("leaves out a weigh-in that belongs to another day", () => {
     const entry = (calendarDate: string, weight: number, timestampGMT: number) => ({
       calendarDate, weight, bodyFat: null, muscleMass: null, bmi: null, timestampGMT,

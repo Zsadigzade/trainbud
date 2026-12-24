@@ -126,22 +126,32 @@ export function mapWeightData(
   date: Date,
   weightData: WeightDataResponse
 ): BodyCompositionEntry[] {
-  // Several weigh-ins can share a day; the latest one is the day's figure. The
-  // order of the list is not documented, so its timestamps decide.
+  // Several weigh-ins can share a day, and a later one may carry a weight only, so
+  // each field comes from the latest entry that has it. The order of the list is
+  // not documented, so its timestamps decide.
   // An entry for another day is not this day's weight; that day is asked for itself.
   const day = formatIsoDate(date);
-  const latest = weightData.dateWeightList
+  const newestFirst = weightData.dateWeightList
     .filter((entry) => !entry.calendarDate || entry.calendarDate === day)
     .sort((a, b) => (a.timestampGMT ?? 0) - (b.timestampGMT ?? 0))
-    .slice(-1);
+    .reverse();
 
-  return latest.map((entry) => ({
-    date: day,
-    weightKg: gramsToKg(entry.weight),
-    bodyFatPercent: entry.bodyFat ?? null,
-    muscleMassKg: gramsToKg(entry.muscleMass),
-    bmi: entry.bmi ?? null,
-  }));
+  if (newestFirst.length === 0) {
+    return [];
+  }
+
+  const latest = (field: "weight" | "bodyFat" | "muscleMass" | "bmi") =>
+    newestFirst.find((entry) => entry[field] != null)?.[field];
+
+  return [
+    {
+      date: day,
+      weightKg: gramsToKg(latest("weight")),
+      bodyFatPercent: latest("bodyFat") ?? null,
+      muscleMassKg: gramsToKg(latest("muscleMass")),
+      bmi: latest("bmi") ?? null,
+    },
+  ];
 }
 
 // SECTION: Fetchers
