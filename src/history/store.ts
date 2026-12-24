@@ -92,41 +92,58 @@ export function openHistoryDb(databasePath = defaultHistoryPath()): Database.Dat
 function repairGramWeights(database: Database.Database): void {
   const inGrams = "kind IN ('weight_kg', 'muscle_mass_kg') AND value >= 1000";
 
-  const days = database
-    .prepare(`SELECT DISTINCT date FROM daily_metric WHERE ${inGrams}`)
-    .all() as Array<{ date: string }>;
-  if (days.length === 0) {
+  const affected = database.prepare(`SELECT DISTINCT date FROM daily_metric WHERE ${inGrams}`);
+  if (affected.all().length === 0) {
     return;
   }
 
-  // The old build kept whichever weigh-in Connect listed last. Where the archive
-  // still holds the day, the latest one is taken again; older days are divided.
+  // The old build kept whichever weigh-in Connect listed last, and kept rows a
+  // later answer no longer had. Where the archive still holds the day, all three
+  // measurements are taken from it again; other days are divided.
   const archived = database.prepare(
-    `SELECT json FROM raw_payload WHERE date = ? AND source = 'body_composition'
-     ORDER BY fetched_at DESC, rowid DESC LIMIT 1`
+    `SELECT json, fetched_at AS fetchedAt FROM raw_payload
+     WHERE date = ? AND source = 'body_composition'
+     ORDER BY id DESC LIMIT 1`
   );
-  const replace = database.prepare("UPDATE daily_metric SET value = ? WHERE date = ? AND kind = ?");
+  const remove = database.prepare(
+    `DELETE FROM daily_metric
+     WHERE date = ? AND kind IN ('weight_kg', 'muscle_mass_kg', 'body_fat_pct')`
+  );
+  const insert = database.prepare(
+    "INSERT INTO daily_metric (date, kind, value, fetched_at) VALUES (?, ?, ?, ?)"
+  );
 
   database
     .transaction(() => {
-      for (const { date } of days) {
-        const row = archived.get(date) as { json: string } | undefined;
-        const entry = row ? archivedWeighIn(date, row.json) : undefined;
-        if (entry?.weightKg != null) replace.run(entry.weightKg, date, "weight_kg");
-        if (entry?.muscleMassKg != null) replace.run(entry.muscleMassKg, date, "muscle_mass_kg");
-        if (entry?.bodyFatPercent != null) replace.run(entry.bodyFatPercent, date, "body_fat_pct");
+      for (const { date } of affected.all() as Array<{ date: string }>) {
+        const row = archived.get(date) as { json: string; fetchedAt: number } | undefined;
+        const answer = row ? archivedWeighIns(date, row.json) : null;
+        if (!row || !answer) {
+          continue;
+        }
+
+        remove.run(date);
+        const entry = answer[0];
+        for (const [kind, value] of [
+          ["weight_kg", entry?.weightKg],
+          ["muscle_mass_kg", entry?.muscleMassKg],
+          ["body_fat_pct", entry?.bodyFatPercent],
+        ] as const) {
+          if (value != null) insert.run(date, kind, value, row.fetchedAt);
+        }
       }
       database.exec(`UPDATE daily_metric SET value = value / 1000 WHERE ${inGrams}`);
     })
     .immediate();
 }
 
-function archivedWeighIn(date: string, json: string) {
+/** The day's weigh-in in an archived response, possibly none. Null when it cannot be read. */
+function archivedWeighIns(date: string, json: string) {
   try {
-    return mapWeightData(parseIsoDate(date), JSON.parse(json) as WeightDataResponse)[0];
+    return mapWeightData(parseIsoDate(date), JSON.parse(json) as WeightDataResponse);
   } catch {
     // An unreadable archive row leaves the day to the plain division.
-    return undefined;
+    return null;
   }
 }
 
@@ -356,20 +373,28 @@ export function pruneRawPayloads(
   const cutoff = now - retentionDays * 86_400;
 
   return database.transaction((): RawPruneResult => {
+    // An answer stored before an aged-out one goes with it, or a row stamped by a
+    // clock that ran ahead would outlive the answer that replaced it.
     const agedOut = database
-      .prepare("DELETE FROM raw_payload WHERE fetched_at < ?")
+      .prepare(
+        `DELETE FROM raw_payload
+         WHERE EXISTS (
+           SELECT 1 FROM raw_payload AS later
+           WHERE later.date = raw_payload.date AND later.source = raw_payload.source
+             AND later.id >= raw_payload.id AND later.fetched_at < ?
+         )`
+      )
       .run(cutoff).changes;
 
     // Rank within each (date, source) newest-first and drop everything past the
-    // cut. Ordering by id as well as fetched_at keeps this deterministic when
-    // two writes land in the same second, which a batched backfill does often.
+    // cut. By id, the order they were stored in: a timestamp follows the clock.
     const supersededRevisions = database
       .prepare(
         `DELETE FROM raw_payload
          WHERE id IN (
            SELECT id FROM (
              SELECT id, ROW_NUMBER() OVER (
-               PARTITION BY date, source ORDER BY fetched_at DESC, id DESC
+               PARTITION BY date, source ORDER BY id DESC
              ) AS rank
              FROM raw_payload
            )
@@ -390,7 +415,7 @@ export function latestRawPayloads(
     .prepare(
       `SELECT date, fetched_at AS fetchedAt, json FROM (
          SELECT date, fetched_at, json, ROW_NUMBER() OVER (
-           PARTITION BY date ORDER BY fetched_at DESC, id DESC
+           PARTITION BY date ORDER BY id DESC
          ) AS rank
          FROM raw_payload
          WHERE source = ?
@@ -409,7 +434,7 @@ export function rawPayloadRevisions(
     .prepare(
       `SELECT fetched_at AS fetchedAt, json FROM raw_payload
        WHERE date = ? AND source = ?
-       ORDER BY fetched_at ASC, id ASC`
+       ORDER BY id ASC`
     )
     .all(date, source) as Array<{ fetchedAt: number; json: string }>;
 }

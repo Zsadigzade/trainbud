@@ -10,6 +10,9 @@ import {
   getActivitiesBetween,
   getIngestCheckpoint,
   getMetricSeries,
+  getMetricsOn,
+  latestRawPayloads,
+  pruneRawPayloads,
   historyStats,
   markIngested,
   openHistoryDb,
@@ -282,6 +285,52 @@ describe("history store", () => {
     assert.deepEqual(getMetricSeries("weight_kg", "2024-11-05", "2024-11-05"), [
       { date: "2024-11-05", value: 75 },
     ]);
+  });
+
+  it("takes all three measurements from the archive, missing ones included", () => {
+    const file = path.join(directory, "history.db");
+    const day = (date: string, entries: object[]) => {
+      appendRawPayload(date, "body_composition", { dateWeightList: entries });
+      putMetrics(date, [
+        { kind: "weight_kg", value: 74000 },
+        { kind: "muscle_mass_kg", value: 60000 },
+      ]);
+    };
+    const of = { calendarDate: "2024-11-06" };
+    day("2024-11-06", [
+      { ...of, weight: 75000, bodyFat: 19, muscleMass: null, timestampGMT: 2000 },
+      { ...of, weight: 74000, bodyFat: null, muscleMass: 60000, timestampGMT: 1000 },
+    ]);
+    day("2024-11-07", []);
+    day("2024-11-08", [{ calendarDate: "2024-11-01", weight: 70000, timestampGMT: 1 }]);
+
+    closeHistoryDb();
+    openHistoryDb(file);
+
+    const rows = (date: string) => Object.fromEntries(getMetricsOn(date));
+    assert.deepEqual(rows("2024-11-06"), { weight_kg: 75, body_fat_pct: 19 });
+    assert.deepEqual(rows("2024-11-07"), {});
+    assert.deepEqual(rows("2024-11-08"), {});
+  });
+
+  // A clock that ran ahead and was set back must not decide which answer is newest.
+  it("orders and prunes archived answers by when they were stored", () => {
+    const now = 1_800_000_000;
+    const keep = (date: string, stamps: number[]) =>
+      stamps.forEach((stamp, i) => appendRawPayload(date, "body_composition", { i }, stamp));
+    const stored = () =>
+      rawPayloadRevisions("2024-12-01", "body_composition").map((r) => JSON.parse(r.json).i);
+
+    keep("2024-12-01", [now + 300, now + 200, now + 100, now]);
+    assert.equal(stored().at(-1), 3);
+    assert.equal(latestRawPayloads("body_composition").at(-1)?.fetchedAt, now);
+
+    pruneRawPayloads(now);
+    assert.deepEqual(stored(), [1, 2, 3]);
+
+    // Once the newest answer ages out, one stored before it must not come back.
+    pruneRawPayloads(now + 180 * 86_400 + 50);
+    assert.deepEqual(stored(), []);
   });
 
   // `trainbud backfill` and the server share this file, so an open that always
