@@ -295,6 +295,7 @@ describe("history store", () => {
         { kind: "weight_kg", value: 74000 },
         { kind: "muscle_mass_kg", value: 60000 },
       ]);
+      markIngested(date, "body_composition", "data");
     };
     const of = { calendarDate: "2024-11-06" };
     day("2024-11-06", [
@@ -309,8 +310,13 @@ describe("history store", () => {
 
     const rows = (date: string) => Object.fromEntries(getMetricsOn(date));
     assert.deepEqual(rows("2024-11-06"), { weight_kg: 75, body_fat_pct: 19 });
-    assert.deepEqual(rows("2024-11-07"), {});
-    assert.deepEqual(rows("2024-11-08"), {});
+    assert.ok(getIngestCheckpoint("2024-11-06", "body_composition"));
+    // One empty answer must not destroy a measurement: the rows stay, and the
+    // day is asked again, so Connect decides through the normal replace rule.
+    for (const date of ["2024-11-07", "2024-11-08"]) {
+      assert.deepEqual(rows(date), { weight_kg: 74, muscle_mass_kg: 60 });
+      assert.equal(getIngestCheckpoint(date, "body_composition"), null);
+    }
   });
 
   // A clock that ran ahead and was set back must not decide which answer is newest.

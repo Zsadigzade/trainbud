@@ -98,8 +98,8 @@ function repairGramWeights(database: Database.Database): void {
   }
 
   // The old build kept whichever weigh-in Connect listed last, and kept rows a
-  // later answer no longer had. Where the archive still holds the day, all three
-  // measurements are taken from it again; other days are divided.
+  // later answer no longer had. Where the archive still has a weigh-in for the day,
+  // all three measurements are taken from it again; other days are divided.
   const archived = database.prepare(
     `SELECT json, fetched_at AS fetchedAt FROM raw_payload
      WHERE date = ? AND source = 'body_composition'
@@ -112,6 +112,9 @@ function repairGramWeights(database: Database.Database): void {
   const insert = database.prepare(
     "INSERT INTO daily_metric (date, kind, value, fetched_at) VALUES (?, ?, ?, ?)"
   );
+  const askAgain = database.prepare(
+    "DELETE FROM ingest_day WHERE date = ? AND source = 'body_composition'"
+  );
 
   database
     .transaction(() => {
@@ -122,12 +125,19 @@ function repairGramWeights(database: Database.Database): void {
           continue;
         }
 
-        remove.run(date);
         const entry = answer[0];
+        // One empty answer must not destroy a measurement. Connect decides on the
+        // next run: a real deletion removes the rows then, a bad answer is healed.
+        if (!entry) {
+          askAgain.run(date);
+          continue;
+        }
+
+        remove.run(date);
         for (const [kind, value] of [
-          ["weight_kg", entry?.weightKg],
-          ["muscle_mass_kg", entry?.muscleMassKg],
-          ["body_fat_pct", entry?.bodyFatPercent],
+          ["weight_kg", entry.weightKg],
+          ["muscle_mass_kg", entry.muscleMassKg],
+          ["body_fat_pct", entry.bodyFatPercent],
         ] as const) {
           if (value != null) insert.run(date, kind, value, row.fetchedAt);
         }
