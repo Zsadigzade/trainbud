@@ -108,6 +108,20 @@ export const HISTORY_SCHEMA = `
     PRIMARY KEY (date, source)
   );
 
+  CREATE TABLE IF NOT EXISTS request_counter (
+    id    INTEGER PRIMARY KEY CHECK (id = 1),
+    value INTEGER NOT NULL
+  );
+
+  -- The newest request whose answer was written, per day and source
+  -- (per activity id for activities).
+  CREATE TABLE IF NOT EXISTS write_order (
+    date    TEXT    NOT NULL,
+    source  TEXT    NOT NULL,
+    request INTEGER NOT NULL,
+    PRIMARY KEY (date, source)
+  );
+
   CREATE TABLE IF NOT EXISTS activity (
     activity_id      INTEGER PRIMARY KEY,
     date             TEXT    NOT NULL,

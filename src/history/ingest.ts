@@ -24,7 +24,8 @@ import {
   pruneRawPayloads,
   putActivities,
   putMetrics,
-  getIngestCheckpoint,
+  claimWrite,
+  nextRequestNumber,
   type IngestCheckpoint,
 } from "./store.js";
 import type { IngestOutcome, IngestSource, MetricKind } from "./schema.js";
@@ -296,25 +297,29 @@ function sleepMetrics(mapped: SleepNightSummary | null): Array<{ kind: MetricKin
 export function rederiveSleepFromArchive(): number {
   let written = 0;
 
-  for (const revision of latestRawPayloads("sleep")) {
-    let payload: unknown;
-    try {
-      payload = JSON.parse(revision.json);
-    } catch {
-      continue;
-    }
-    if (!payload || typeof payload !== "object") {
-      continue;
-    }
+  // Read and written under one lock, or a newer ingest could land in between and be undone.
+  const rederive = getHistoryDb().transaction(() => {
+    for (const revision of latestRawPayloads("sleep")) {
+      let payload: unknown;
+      try {
+        payload = JSON.parse(revision.json);
+      } catch {
+        continue;
+      }
+      if (!payload || typeof payload !== "object") {
+        continue;
+      }
 
-    const metrics = sleepMetrics(mapSleepData(parseIsoDate(revision.date), payload as SleepData));
-    if (metrics.length === 0) {
-      continue;
-    }
+      const metrics = sleepMetrics(mapSleepData(parseIsoDate(revision.date), payload as SleepData));
+      if (metrics.length === 0) {
+        continue;
+      }
 
-    putMetrics(revision.date, metrics, revision.fetchedAt);
-    written += 1;
-  }
+      putMetrics(revision.date, metrics, revision.fetchedAt);
+      written += 1;
+    }
+  });
+  rederive.immediate();
 
   return written;
 }
@@ -425,6 +430,7 @@ async function ingestActivities(
   let stored = 0;
 
   for (let page = 0; page < MAX_ACTIVITY_PAGES; page += 1) {
+    const request = nextRequestNumber();
     const activities = await client.getActivities(start, ACTIVITY_PAGE_SIZE);
 
     if (activities.length === 0) {
@@ -434,7 +440,16 @@ async function ingestActivities(
     const mapped = activities.map(mapActivity);
     // A page reaches past the window; only what was asked for is stored.
     const inWindow = mapped.filter((activity) => activityStartDate(activity) >= windowStart);
-    putActivities(inWindow, stampedAt);
+    getHistoryDb()
+      .transaction(() => {
+        putActivities(
+          inWindow.filter((activity) =>
+            claimWrite(String(activity.activityId), "activities", request)
+          ),
+          stampedAt
+        );
+      })
+      .immediate();
     stored += inWindow.length;
 
     if (captureDir) {
@@ -453,20 +468,6 @@ async function ingestActivities(
   }
 
   return stored;
-}
-
-/**
- * Whether a request made after this one has already stored its answer. A stamp
- * ahead of the clock does not count, for the same reason as in shouldFetch.
- */
-function answeredSince(unit: IngestUnit, requestedAt: number): boolean {
-  const stored = getIngestCheckpoint(unit.date, unit.source);
-  return (
-    stored !== null &&
-    stored.outcome !== "error" &&
-    stored.fetchedAt > requestedAt &&
-    stored.fetchedAt <= DateTime.now().toUnixInteger()
-  );
 }
 
 export async function runIngest(
@@ -541,6 +542,7 @@ export async function runIngest(
         continue;
       }
 
+      const request = nextRequestNumber();
       // parseIsoDate, not new Date(): the bare constructor parses a date-only
       // string as UTC midnight, and garmin-connect formats the Date it is given
       // in local time. West of UTC that combination asks Garmin for the previous
@@ -563,11 +565,15 @@ export async function runIngest(
       // IMMEDIATE, so another process cannot write between the look and the writes.
       getHistoryDb()
         .transaction(() => {
-          if (answeredSince(unit, requestedAt)) {
+          if (!claimWrite(unit.date, unit.source, request)) {
             return;
           }
           appendRawPayload(unit.date, unit.source, raw, requestedAt);
-          putMetrics(measuredOn ?? unit.date, metrics, requestedAt, DAY_KINDS[unit.source]);
+          // The rows may land on another day, which a later request may hold.
+          const day = measuredOn ?? unit.date;
+          if (day === unit.date || (metrics.length > 0 && claimWrite(day, unit.source, request))) {
+            putMetrics(day, metrics, requestedAt, DAY_KINDS[unit.source]);
+          }
           markIngested(unit.date, unit.source, answered, requestedAt);
         })
         .immediate();

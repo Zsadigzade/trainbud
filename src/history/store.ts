@@ -414,6 +414,40 @@ export function rawPayloadRevisions(
     .all(date, source) as Array<{ fetchedAt: number; json: string }>;
 }
 
+// SECTION: Write order
+
+/**
+ * A number for one request, taken before it is sent. A later request gets a
+ * higher one even within the same second, in another process, or after the
+ * clock was set back.
+ */
+export function nextRequestNumber(): number {
+  const row = getDb()
+    .prepare(
+      `INSERT INTO request_counter (id, value) VALUES (1, 1)
+       ON CONFLICT(id) DO UPDATE SET value = value + 1
+       RETURNING value`
+    )
+    .get() as { value: number };
+  return row.value;
+}
+
+/**
+ * False when a later request has already written this key, else records this one.
+ * Call it inside the transaction that does the writing.
+ */
+export function claimWrite(key: string, source: IngestSource, request: number): boolean {
+  return (
+    getDb()
+      .prepare(
+        `INSERT INTO write_order (date, source, request) VALUES (?, ?, ?)
+         ON CONFLICT(date, source) DO UPDATE SET request = excluded.request
+         WHERE excluded.request >= write_order.request`
+      )
+      .run(key, source, request).changes > 0
+  );
+}
+
 // SECTION: Ingest checkpoints
 
 export interface IngestCheckpoint {

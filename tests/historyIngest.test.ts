@@ -474,6 +474,79 @@ describe("two writers on one day", () => {
   });
 });
 
+// Two requests can start within one second, or after the clock was set back.
+describe("requests are ordered by when they were made, not by the clock", () => {
+  beforeEach(() => {
+    freshDb();
+  });
+
+  after(() => {
+    closeHistoryDb();
+  });
+
+  it("keeps a weigh-in when an earlier request with the same stamp returns empty", async () => {
+    const run = (answer: () => Promise<unknown>) =>
+      runIngest({ getDailyWeightData: answer } as unknown as GarminConnectInstance, {
+        days: 1,
+        delayMs: 0,
+        sources: ["body_composition"],
+        now: NOW,
+      });
+
+    await run(async () => {
+      await run(async () => ({ dateWeightList: [{ weight: 75000, timestampGMT: 1 }] }));
+      return { dateWeightList: [] };
+    });
+
+    assert.deepEqual(getMetricSeries("weight_kg", "2026-08-19", "2026-08-19"), [
+      { date: "2026-08-19", value: 75 },
+    ]);
+  });
+
+  it("protects the day a VO2 max reading was measured on", async () => {
+    const vo2 = (value: number, meanwhile?: () => Promise<unknown>) =>
+      ({
+        get: async () => {
+          await meanwhile?.();
+          return { generic: { calendarDate: "2026-08-19", vo2MaxValue: value } };
+        },
+      }) as unknown as GarminConnectInstance;
+    const run = (client: GarminConnectInstance, now: DateTime) =>
+      runIngest(client, { days: 1, delayMs: 0, sources: ["vo2max"], now });
+
+    // Asked about the 18th first; the 19th is asked and answered in between.
+    await run(
+      vo2(42, () => run(vo2(46), NOW)),
+      NOW.minus({ days: 1 })
+    );
+
+    assert.equal(getMetricSeries("vo2max", "2026-08-19", "2026-08-19")[0]?.value, 46);
+  });
+
+  it("does not let a late activity page undo a newer one", async () => {
+    const client = (name: string, meanwhile?: () => Promise<unknown>) =>
+      ({
+        getActivities: async () => {
+          await meanwhile?.();
+          return [
+            {
+              activityId: 1,
+              activityName: name,
+              startTimeLocal: "2026-08-19 07:30:00",
+              activityType: { typeKey: "running" },
+            },
+          ];
+        },
+      }) as unknown as GarminConnectInstance;
+    const run = (value: GarminConnectInstance) =>
+      runIngest(value, { days: 1, delayMs: 0, sources: ["activities"], now: NOW });
+
+    await run(client("Old name", () => run(client("New name"))));
+
+    assert.equal(getActivitiesBetween("2026-08-19", "2026-08-19")[0]?.name, "New name");
+  });
+});
+
 // The watch has a purchase date. Walking newest-first, a long unbroken run of
 // empty days means the device did not exist yet, and every older request is
 // spent against an account for nothing.
