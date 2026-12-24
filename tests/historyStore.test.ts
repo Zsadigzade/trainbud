@@ -265,6 +265,25 @@ describe("history store", () => {
     }
   });
 
+  // The old build stored whichever weigh-in Connect listed last.
+  it("repairs grams with the day's latest weigh-in when the archive still has it", () => {
+    const file = path.join(directory, "history.db");
+    const weighIn = (weight: number, timestampGMT: number) => ({
+      calendarDate: "2024-11-05", weight, bodyFat: null, muscleMass: null, bmi: null, timestampGMT,
+    });
+    appendRawPayload("2024-11-05", "body_composition", {
+      dateWeightList: [weighIn(75000, 2000), weighIn(74000, 1000)],
+    });
+    putMetrics("2024-11-05", [{ kind: "weight_kg", value: 74000 }]);
+
+    closeHistoryDb();
+    openHistoryDb(file);
+
+    assert.deepEqual(getMetricSeries("weight_kg", "2024-11-05", "2024-11-05"), [
+      { date: "2024-11-05", value: 75 },
+    ]);
+  });
+
   // `trainbud backfill` and the server share this file, so an open that always
   // wrote would fail whenever the other one was busy writing.
   it("opens while another process is writing, when there is nothing to repair", () => {

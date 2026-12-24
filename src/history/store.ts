@@ -2,8 +2,10 @@ import Database from "better-sqlite3";
 import fs from "node:fs";
 import path from "node:path";
 import { appConfig } from "../config.js";
+import { mapWeightData } from "../garmin/daily.js";
+import type { WeightDataResponse } from "../garmin/garminApiTypes.js";
 import type { ActivitySummary } from "../garmin/types.js";
-import { parseActivityLocalDateTime } from "../utils/helpers.js";
+import { parseActivityLocalDateTime, parseIsoDate } from "../utils/helpers.js";
 import { restrictExistingFile } from "../utils/secretFile.js";
 import {
   HISTORY_SCHEMA,
@@ -90,8 +92,41 @@ export function openHistoryDb(databasePath = defaultHistoryPath()): Database.Dat
 function repairGramWeights(database: Database.Database): void {
   const inGrams = "kind IN ('weight_kg', 'muscle_mass_kg') AND value >= 1000";
 
-  if (database.prepare(`SELECT 1 FROM daily_metric WHERE ${inGrams} LIMIT 1`).get()) {
-    database.exec(`UPDATE daily_metric SET value = value / 1000 WHERE ${inGrams}`);
+  const days = database
+    .prepare(`SELECT DISTINCT date FROM daily_metric WHERE ${inGrams}`)
+    .all() as Array<{ date: string }>;
+  if (days.length === 0) {
+    return;
+  }
+
+  // The old build kept whichever weigh-in Connect listed last. Where the archive
+  // still holds the day, the latest one is taken again; older days are divided.
+  const archived = database.prepare(
+    `SELECT json FROM raw_payload WHERE date = ? AND source = 'body_composition'
+     ORDER BY fetched_at DESC, rowid DESC LIMIT 1`
+  );
+  const replace = database.prepare("UPDATE daily_metric SET value = ? WHERE date = ? AND kind = ?");
+
+  database
+    .transaction(() => {
+      for (const { date } of days) {
+        const row = archived.get(date) as { json: string } | undefined;
+        const entry = row ? archivedWeighIn(date, row.json) : undefined;
+        if (entry?.weightKg != null) replace.run(entry.weightKg, date, "weight_kg");
+        if (entry?.muscleMassKg != null) replace.run(entry.muscleMassKg, date, "muscle_mass_kg");
+        if (entry?.bodyFatPercent != null) replace.run(entry.bodyFatPercent, date, "body_fat_pct");
+      }
+      database.exec(`UPDATE daily_metric SET value = value / 1000 WHERE ${inGrams}`);
+    })
+    .immediate();
+}
+
+function archivedWeighIn(date: string, json: string) {
+  try {
+    return mapWeightData(parseIsoDate(date), JSON.parse(json) as WeightDataResponse)[0];
+  } catch {
+    // An unreadable archive row leaves the day to the plain division.
+    return undefined;
   }
 }
 
