@@ -2,7 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import http from "node:http";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { closeCache } from "./garmin/cache.js";
+import { closeCache, stillCurrent } from "./garmin/cache.js";
 import {
   CARD_IDS,
   DEFAULT_PROFILE,
@@ -75,7 +75,7 @@ interface RateLimitEntry {
 
 const requestLog = new Map<string, RateLimitEntry>();
 const pairRequestLog = new Map<string, RateLimitEntry>();
-let watchApiCache: { summary: WatchSummary; expiresAt: number } | null = null;
+let watchApiCache: { summary: WatchSummary; madeAt: number } | null = null;
 
 /**
  * How many per-request MCP servers are still holding their transport open.
@@ -409,14 +409,14 @@ function matchesApiKey(token: string): boolean {
 
 async function getCachedWatchSummary(): Promise<WatchSummary> {
   const now = Date.now();
-  if (watchApiCache && now < watchApiCache.expiresAt) {
+  if (watchApiCache && stillCurrent(watchApiCache.madeAt, WATCH_API_CACHE_TTL_MS, now)) {
     return watchApiCache.summary;
   }
 
   const summary = await buildWatchSummary();
   watchApiCache = {
     summary,
-    expiresAt: now + WATCH_API_CACHE_TTL_MS,
+    madeAt: now,
   };
   return summary;
 }

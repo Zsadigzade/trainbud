@@ -29,6 +29,19 @@ const CACHE_SCHEMA_VERSION = "v3";
  */
 export const PARTIAL_CACHE_TTL_SECONDS = 60;
 
+/**
+ * Whether something made at `madeAt` may still be served. Answers count days
+ * back from today, so none outlives the date it was made on; one stamped later
+ * than now comes from a clock that was set back, and proves nothing.
+ */
+export function stillCurrent(madeAt: number, ttlMs: number, now = Date.now()): boolean {
+  return (
+    now >= madeAt &&
+    now <= madeAt + ttlMs &&
+    formatIsoDate(new Date(madeAt)) === formatIsoDate(new Date(now))
+  );
+}
+
 // SECTION: SQLite Cache
 
 export class GarminCache {
@@ -68,11 +81,7 @@ export class GarminCache {
       return null;
     }
 
-    const expiresAt = row.cached_at + row.ttl;
-    // Answers count days back from today, so none outlives the date it was made on.
-    const fromEarlierDay =
-      formatIsoDate(new Date(row.cached_at * 1000)) !== formatIsoDate(new Date(Date.now()));
-    if (Date.now() > expiresAt * 1000 || fromEarlierDay) {
+    if (!stillCurrent(row.cached_at * 1000, row.ttl * 1000)) {
       this.delete(key);
       return null;
     }
@@ -86,8 +95,10 @@ export class GarminCache {
     }
   }
 
-  set<T>(key: string, value: T, ttlSeconds: number): void {
-    const cachedAt = Math.floor(Date.now() / 1000);
+  /** `madeAt` is when the value was asked for; the ttl still counts from now. */
+  set<T>(key: string, value: T, ttlSeconds: number, madeAt = Date.now()): void {
+    const cachedAt = Math.floor(madeAt / 1000);
+    const waited = Math.max(0, Math.floor(Date.now() / 1000) - cachedAt);
     this.db
       .prepare(
         `
@@ -103,7 +114,7 @@ export class GarminCache {
         key,
         data: JSON.stringify(value),
         cached_at: cachedAt,
-        ttl: ttlSeconds,
+        ttl: ttlSeconds + waited,
       });
   }
 
@@ -187,13 +198,15 @@ export async function withCache<T>(
     return cached;
   }
 
+  const requestedAt = Date.now();
   const fresh = await fetcher();
   const partial = options.isPartial?.(fresh) ?? false;
 
   cache.set(
     key,
     fresh,
-    partial ? (options.partialTtlSeconds ?? PARTIAL_CACHE_TTL_SECONDS) : ttlSeconds
+    partial ? (options.partialTtlSeconds ?? PARTIAL_CACHE_TTL_SECONDS) : ttlSeconds,
+    requestedAt
   );
 
   return fresh;

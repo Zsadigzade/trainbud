@@ -93,3 +93,36 @@ it("makes a standalone test safe before it can touch live data or spend money", 
   assert.equal(seen.ai, "");
   assert.equal(seen.speech, "");
 });
+
+it("does not serve a cached answer stamped later than now", async (t) => {
+  const { getCache } = await import("../src/garmin/cache.js");
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 7, 19, 17).getTime() });
+  getCache().set("tool:rollback", 1, 7200);
+  t.mock.timers.setTime(new Date(2026, 7, 19, 14).getTime());
+  assert.equal(getCache().get("tool:rollback"), null);
+});
+
+it("dates an answer by when it was asked for, across midnight", async (t) => {
+  await stubOfflineGarmin();
+  const { getGarminClient } = await import("../src/garmin/client.js");
+  const { getCache, withCache } = await import("../src/garmin/cache.js");
+  const { getRecoveryStatus } = await import("../src/tools/recovery.js");
+  const before = new Date(2026, 7, 19, 23, 59, 59).getTime();
+  const later = new Date(2026, 7, 20, 0, 0, 1).getTime();
+  t.mock.timers.enable({ apis: ["Date"], now: before });
+
+  await withCache("tool:midnight", 3600, async () => {
+    t.mock.timers.setTime(later);
+    return 1;
+  });
+  assert.equal(getCache().get("tool:midnight"), null);
+
+  t.mock.timers.setTime(before);
+  t.mock.method(await getGarminClient(), "getHeartRate", async () => ({}));
+  t.mock.method(await getGarminClient(), "getSleepData", async () => {
+    t.mock.timers.setTime(later);
+    return {};
+  });
+  const { data } = await getRecoveryStatus({});
+  assert.equal(data.date, "2026-08-19");
+});

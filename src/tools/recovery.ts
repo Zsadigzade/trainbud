@@ -355,6 +355,8 @@ export async function getRecoveryStatus(input: {
     restingHr: weights.restingHr,
   });
 
+  // Read before the fetch, which can run past midnight.
+  const today = formatIsoDate(new Date());
   const computed = await withCache(
     cacheKey,
     appConfig.cacheTtlStats,
@@ -393,7 +395,7 @@ export async function getRecoveryStatus(input: {
     // The day the score describes, which is the stored day when the signals
     // came from the store. Stamping it with today is how a fortnight-old night
     // would have been served as this morning's recovery.
-    date: computed.storedThrough ?? formatIsoDate(new Date()),
+    date: computed.storedThrough ?? today,
     recovery: computed.recovery,
     storedThrough: computed.storedThrough,
   };
