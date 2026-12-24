@@ -18,6 +18,7 @@ import {
   putActivities,
   putMetrics,
 } from "../src/history/store.js";
+import { fetchEachDay } from "../src/garmin/partial.js";
 import type { SleepNightSummary } from "../src/garmin/types.js";
 import type { DayFetchResult } from "../src/garmin/partial.js";
 
@@ -249,6 +250,47 @@ describe("the window moves to where the data is", () => {
     // A model that read this as "the last three nights" would state a fortnight
     // -old figure as current, which is worse than the empty answer it replaces.
     assert.match(note, /most recent/);
+  });
+});
+
+// One failed night must not bring back a night that answered "nothing": it was
+// deleted in Connect, and only the store still has it.
+describe("a partial failure fills only the days that failed", () => {
+  let directory: string;
+
+  before(() => {
+    directory = fs.mkdtempSync(path.join(os.tmpdir(), "trainbud-partial-"));
+    openHistoryDb(path.join(directory, "history.db"));
+    for (const offset of [1, 2]) {
+      appendRawPayload(ISO(offset), "sleep", sleepResponse(7, 80));
+    }
+  });
+
+  after(() => {
+    closeHistoryDb();
+    fs.rmSync(directory, { recursive: true, force: true });
+  });
+
+  it("leaves a successfully empty night empty", async () => {
+    const dates = [DATE(1), DATE(2)];
+    const result = await fetchDaysOrStore(
+      options(
+        () =>
+          fetchEachDay<SleepNightSummary, Date>(
+            dates,
+            async (date) => {
+              if (date.getTime() === dates[0]!.getTime()) return null;
+              throw new Error("Connect said no");
+            },
+            "sleep"
+          ),
+        2
+      )
+    );
+
+    assert.deepEqual(result.values.map((night) => night.date), [ISO(2)]);
+    assert.equal(result.storedDays, 1);
+    assert.equal(result.unreachableDays, 0);
   });
 });
 

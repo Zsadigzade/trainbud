@@ -1,4 +1,5 @@
 import { mapInBatches } from "../utils/batch.js";
+import { formatIsoDate } from "../utils/helpers.js";
 import { logger } from "../utils/logger.js";
 
 /**
@@ -19,6 +20,8 @@ export interface DayFetchResult<T> {
   values: T[];
   /** Days whose request failed. NOT days with nothing recorded. */
   unreachableDays: number;
+  /** Which days failed. Absent when the whole call failed: then every day did. */
+  failedDates?: string[];
   /** Days asked for, so a caller can say "3 of 30". */
   requestedDays: number;
 }
@@ -28,13 +31,13 @@ export async function fetchEachDay<T, D>(
   fetchOne: (date: D) => Promise<T | null | undefined>,
   source: string
 ): Promise<DayFetchResult<T>> {
-  let unreachableDays = 0;
+  const failedDates: string[] = [];
 
   const mapped = await mapInBatches(dates, async (date) => {
     try {
       return await fetchOne(date);
     } catch (error) {
-      unreachableDays += 1;
+      failedDates.push(date instanceof Date ? formatIsoDate(date) : String(date));
       logger.debug({ err: error, date: String(date), source }, "Day fetch failed");
       return null;
     }
@@ -42,7 +45,8 @@ export async function fetchEachDay<T, D>(
 
   return {
     values: mapped.filter((value): value is T => value !== null && value !== undefined),
-    unreachableDays,
+    unreachableDays: failedDates.length,
+    failedDates,
     requestedDays: dates.length,
   };
 }

@@ -160,7 +160,9 @@ export async function fetchDaysOrStore<T>(
   const storedDates: string[] = [];
   for (const jsDate of options.dates) {
     const date = formatIsoDate(jsDate);
-    if (byDate.has(date)) {
+    // A day that answered "nothing" stays empty: the store may still hold a
+    // reading that was since deleted in Connect.
+    if (byDate.has(date) || live.failedDates?.includes(date) === false) {
       continue;
     }
 
