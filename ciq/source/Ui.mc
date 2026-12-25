@@ -97,7 +97,7 @@ module Ui {
     function headTop() as Number { return mono && sub != null ? underWindow() : s - floor(); }
 
     // The bezel round the window covers a few pixels more than the window.
-    (:fullUi) function underWindow() as Number { return sub.y + sub.height + 10; }
+    (:fullUi) function underWindow() as Number { return sub.y + sub.height + 7; }
     (:lowMem) function underWindow() as Number { return 0; }
 
     /** Lowest y the body may use: the page dots sit under it. */
@@ -165,17 +165,11 @@ module Ui {
     function lineHistory(dc as Dc, usual as Array, m as Number, y as Number, half as Number) as Void {
         for (var i = 1; i < usual.size() - 1; i += 1) {
             var p = usual[i];
-            if (p == null) { continue; }
-            var x = m + (p * half / 100).toNumber();
-            // One bit: rings on the band read as a chain, so ticks under the line.
-            if (mono) {
-                paint(dc, WHITE);
-                dc.fillRectangle(x - 1, y + 5, 2, 2);
-            } else {
+            if (p != null) {
                 dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(x, y, 3);
+                dc.fillCircle(m + (p * half / 100).toNumber(), y, 3);
                 paint(dc, sec);
-                dc.fillCircle(x, y, 2);
+                dc.fillCircle(m + (p * half / 100).toNumber(), y, 2);
             }
         }
     }
@@ -194,7 +188,7 @@ module Ui {
         } else {
             dc.fillRoundedRectangle(m - half / 3, y - h / 2, half * 2 / 3, h + 1, h / 2);
         }
-        if (past) { lineHistory(dc, usual, m, y, half); }
+        if (past && !mono) { lineHistory(dc, usual, m, y, half); }
         var today = usual[usual.size() - 1];
         if (color != null && usual.size() > 1 && today != null) {
             var x = m + (today * half / 100 * slide).toNumber();
@@ -229,7 +223,8 @@ module Ui {
         var big = max(3, px(0.012));
         for (var k = 0; k < count; k += 1) {
             var here = k == index;
-            dot(dc, 180 + (count - 1) * 3 - k * 6, radius(), here ? big : max(1, big / 2),
+            // One bit has no rim: the dots go nearer the edge, clear of the text.
+            dot(dc, 180 + (count - 1) * 3 - k * 6, mono ? c - 4 : radius(), here ? big : max(1, big / 2),
                 here ? WHITE : band, 0);
         }
     }

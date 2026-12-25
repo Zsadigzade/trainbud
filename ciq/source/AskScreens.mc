@@ -22,9 +22,12 @@ module AskScreens {
             dots = status.equals("idle");
             if (dots) {
                 var top = CardScreens.title(dc, app, CardScreens.text(Rez.Strings.CardAskAi));
+                // One line under a round window.
+                var hint = Rez.Strings.AskFor;
+                if (Ui.mono) { hint = Rez.Strings.AskShort; }
                 Ui.stack(dc, [
                     [app.getPromptText(0), 4, Ui.WHITE, 3],
-                    [Lang.format(CardScreens.text(Rez.Strings.AskFor), [Notices.verb(), app.getPromptCount()]),
+                    [Lang.format(CardScreens.text(hint), [Notices.verb(), app.getPromptCount()]),
                         0, Ui.sec, 2]
                 ], top, Ui.floor());
             } else if (status.equals("choose")) {
