@@ -108,6 +108,8 @@ class TrainBudApp extends Application.AppBase {
     private var _pairCode      as String or Null = null;
     private var _pairExpiresAt as Number or Null = null;
     private var _pairTimer     as Timer.Timer or Null = null;
+    private var _pairTtl       as Number = 300;
+    private var _promptTicks   as Number = 0;
 
     // Prompt state
     private var _promptJobId      as String or Null = null;
@@ -229,6 +231,8 @@ class TrainBudApp extends Application.AppBase {
     function setPairCode(code as String or Null) as Void { _pairCode = code; }
     function getPairCode() as String or Null             { return _pairCode; }
     function getPairExpiresAt() as Number or Null        { return _pairExpiresAt; }
+    function getPairTtl() as Number                      { return _pairTtl; }
+    function getPromptTicks() as Number                  { return _promptTicks; }
 
     function getPromptStatus()    as String             { return _promptStatus; }
     function getPromptError()     as String or Null     { return _promptError; }
@@ -785,9 +789,8 @@ class TrainBudApp extends Application.AppBase {
             var expiresIn = d.get("expires_in");
             if (code != null && code instanceof String) {
                 _pairCode = code as String;
-                _pairExpiresAt = expiresIn != null
-                    ? Time.now().value() + (expiresIn as Number)
-                    : Time.now().value() + 300;
+                _pairTtl = expiresIn instanceof Number ? expiresIn as Number : 300;
+                _pairExpiresAt = Time.now().value() + _pairTtl;
                 setStatus("pairing");
                 WatchUi.requestUpdate();
                 startPairPolling();

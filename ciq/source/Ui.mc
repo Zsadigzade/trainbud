@@ -1,0 +1,474 @@
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Math;
+import Toybox.System;
+import Toybox.WatchUi;
+
+// The drawing kit: all sizes come from the screen's smaller side.
+//
+// A stack item is [content, font, color, maxLines, optional]:
+//   String  text, wrapped at spaces, font is the largest one to try
+//   Array   hero number [number, unit, ...], maxLines is the unit colour
+//   Number  a block of that many pixels, drawn by the caller
+module Ui {
+
+    const WHITE = 0xFFFFFF;
+
+    var mono as Boolean = false;    // one bit, round window at the top right
+    var touch as Boolean = false;
+    var sec as Number = 0x8FA3BD;
+    var track as Number = 0x263048;
+    var band as Number = 0x465C82;
+    var slide = 1.0;                // today's dot, 0 = still at 12 o'clock
+    var s as Number = 0;
+    var c as Number = 0;
+    var sub = null;
+
+    function setup(dc as Dc) as Void {
+        var settings = System.getDeviceSettings();
+        s = dc.getWidth() < dc.getHeight() ? dc.getWidth() : dc.getHeight();
+        c = s / 2;
+        var t = settings.isTouchScreen;
+        touch = t != null && t;
+        mono = settings.screenShape == System.SCREEN_SHAPE_SEMI_OCTAGON;
+        sub = mono && WatchUi has :getSubscreen ? WatchUi.getSubscreen() : null;
+        colours(settings);
+        if (dc has :setAntiAlias) { dc.setAntiAlias(true); }
+    }
+
+    // What the screen can show: 8 colours (fr55), one bit, 64 colours, AMOLED.
+    (:lowMem)
+    function colours(settings as System.DeviceSettings) as Void {
+        sec = WHITE;
+        track = 0x0000FF;
+        band = 0x0000FF;
+    }
+
+    (:fullUi)
+    function colours(settings as System.DeviceSettings) as Void {
+        if (mono) {
+            sec = WHITE;
+            track = WHITE;
+            band = WHITE;
+        } else if (!(settings has :requiresBurnInProtection && settings.requiresBurnInProtection)) {
+            sec = 0xAAAAAA;
+            track = 0x555555;
+            band = 0x5555AA;
+        }
+    }
+
+    function paint(dc as Dc, color as Number) as Void {
+        dc.setColor(mono ? WHITE : color, Graphics.COLOR_TRANSPARENT);
+    }
+
+    /** obj[key], or null when obj is not a dictionary. */
+    function at(obj, key as String) {
+        return obj instanceof Dictionary ? (obj as Dictionary).get(key) : null;
+    }
+
+    function str(value) as String {
+        if (value instanceof Float || value instanceof Double) { return value.format("%.1f"); }
+        return value == null ? "--" : value.toString();
+    }
+
+    function max(a as Number, b as Number) as Number { return a > b ? a : b; }
+    function min(a as Number, b as Number) as Number { return a < b ? a : b; }
+
+    function px(share as Float) as Number { return (s * share).toNumber(); }
+
+    function radius() as Number { return c - max(6, px(0.036)); }
+
+    function bandPen() as Number { return max(6, px(0.033)); }
+
+    /** The circle text has to stay inside. */
+    function textRadius() as Number { return mono ? c - 4 : radius() - bandPen() / 2 - 2; }
+
+    /** Width free for a line that covers y0..y1. */
+    function widthAt(y0 as Number, y1 as Number) as Number {
+        var d = max((y0 - c).abs(), (y1 - c).abs());
+        var r = textRadius();
+        return d >= r ? 0 : 2 * Math.sqrt(r * r - d * d).toNumber();
+    }
+
+    /** Highest y of a screen without a title. */
+    function headTop() as Number { return sub != null ? sub.y + sub.height : s - floor(); }
+
+    /** Lowest y the body may use: the page dots sit under it. */
+    function floor() as Number { return c + radius() - max(6, px(0.04)); }
+
+    // ---- rim -------------------------------------------------------------
+
+    // Degrees clockwise from 12 o'clock.
+    function dot(dc as Dc, a, r as Number, size as Number, color as Number, ring as Number) as Void {
+        var rad = Math.toRadians(a);
+        var x = c + (r * Math.sin(rad) + 0.5).toNumber();
+        var y = c - (r * Math.cos(rad) + 0.5).toNumber();
+        if (ring > 0) {
+            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(x, y, size + ring);
+        }
+        paint(dc, color);
+        dc.fillCircle(x, y, size);
+    }
+
+    function arc(dc as Dc, a0 as Number, a1 as Number, pen as Number, color as Number) as Void {
+        paint(dc, color);
+        dc.setPenWidth(pen);
+        dc.drawArc(c, c, radius(), Graphics.ARC_CLOCKWISE, (450 - a0) % 360, (450 - a1) % 360);
+        dc.setPenWidth(1);
+        dot(dc, a0, radius(), pen / 2, color, 0);
+        dot(dc, a1, radius(), pen / 2, color, 0);
+    }
+
+    /**
+     * The metric on the rim: usual = [text, ...positions], last = today.
+     * A null color draws no dot for today. Returns the floor of the body.
+     */
+    function rim(dc as Dc, usual as Array or Null, color as Number or Null, bandColor as Number) as Number {
+        if (usual == null) { return floor(); }
+        if (mono) {
+            var y = s - px(0.2);
+            strip(dc, px(0.17), s - px(0.17), y, usual, color, true);
+            return y - px(0.06);
+        }
+        arc(dc, -120, 120, max(2, px(0.01)), track);
+        arc(dc, -40, 40, bandPen(), bandColor);
+        for (var i = 1; i < usual.size() - 1; i += 1) {
+            var p = usual[i];
+            if (p != null) { dot(dc, p * 1.2, radius(), max(2, px(0.009)), sec, 1); }
+        }
+        var today = usual[usual.size() - 1];
+        if (color != null && usual.size() > 1 && today != null) {
+            dot(dc, today * 1.2 * slide, radius(), max(5, px(0.028)), color, max(2, px(0.01)));
+        }
+        return floor();
+    }
+
+    /** The same picture as a straight line. */
+    function strip(dc as Dc, x0 as Number, x1 as Number, y as Number, usual as Array,
+            color as Number or Null, history as Boolean) as Void {
+        var half = (x1 - x0) / 2;
+        var m = x0 + half;
+        var h = max(5, px(0.022));
+        paint(dc, track);
+        dc.fillRectangle(x0, y, x1 - x0, max(1, px(0.008)));
+        paint(dc, band);
+        if (mono) {
+            dc.drawRoundedRectangle(m - half / 3, y - h / 2, half * 2 / 3, h + 1, h / 2);
+        } else {
+            dc.fillRoundedRectangle(m - half / 3, y - h / 2, half * 2 / 3, h + 1, h / 2);
+        }
+        for (var i = 1; history && i < usual.size() - 1; i += 1) {
+            var p = usual[i];
+            if (p != null) {
+                dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+                dc.fillCircle(m + (p * half / 100).toNumber(), y, 3);
+                paint(dc, sec);
+                dc.fillCircle(m + (p * half / 100).toNumber(), y, 2);
+            }
+        }
+        var today = usual[usual.size() - 1];
+        if (color != null && usual.size() > 1 && today != null) {
+            var x = m + (today * half / 100 * slide).toNumber();
+            var size = max(4, px(0.02));
+            dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(x, y, size + 2);
+            paint(dc, color);
+            dc.fillCircle(x, y, size);
+        }
+    }
+
+    /** A share of something on the rim. Returns the floor of the body. */
+    function rimProgress(dc as Dc, share as Float, color as Number) as Number {
+        if (share > 1.0) { share = 1.0; }
+        if (share < 0.0) { share = 0.0; }
+        var pen = max(4, px(0.016));
+        if (mono) {
+            var y = s - px(0.2);
+            paint(dc, WHITE);
+            dc.fillRectangle(px(0.17), y, s - px(0.34), 1);
+            dc.fillRectangle(px(0.17), y - 3, ((s - px(0.34)) * share).toNumber(), 7);
+            return y - px(0.05);
+        }
+        arc(dc, -120, 120, max(2, px(0.01)), track);
+        var end = -120 + (240 * share).toNumber();
+        if (end > -120) { arc(dc, -120, end, pen, color); }
+        return floor();
+    }
+
+    function pageDots(dc as Dc, index as Number, count as Number) as Void {
+        if (count <= 1) { return; }
+        var big = max(3, px(0.012));
+        for (var k = 0; k < count; k += 1) {
+            var here = k == index;
+            dot(dc, 180 + (count - 1) * 3 - k * 6, radius(), here ? big : max(1, big / 2),
+                here ? WHITE : band, 0);
+        }
+    }
+
+    // ---- title -----------------------------------------------------------
+
+    /** Same height on every screen. Returns where the body may start. */
+    function title(dc as Dc, text as String, color as Number) as Number {
+        var font = s > 218 ? Graphics.FONT_TINY : Graphics.FONT_XTINY;
+        var y = px(0.175);
+        var x = c;
+        var width;
+        if (sub != null) {
+            // Left of the window.
+            y = sub.y + sub.height / 2;
+            var left = c - widthAt(y - 8, y + 8) / 2;
+            x = (left + sub.x) / 2;
+            width = sub.x - left - 2;
+            font = Graphics.FONT_XTINY;
+        } else {
+            width = widthAt(y - dc.getFontHeight(font) / 3, y + dc.getFontHeight(font) / 3);
+        }
+        if (dc.getTextWidthInPixels(text, font) > width) { font = Graphics.FONT_XTINY; }
+        var h = dc.getFontHeight(font);
+        var lines = sub != null ? split(dc, text, font, width, 2)
+            : wrap(dc, text, font, y - h / 2, h, 1, 100, 1000, true) as Array;
+        paint(dc, color);
+        var top = y - lines.size() * h / 2;
+        for (var i = 0; i < lines.size(); i += 1) {
+            dc.drawText(x, top + i * h, font, lines[i] as String, Graphics.TEXT_JUSTIFY_CENTER);
+        }
+        return sub != null ? sub.y + sub.height : y + h / 2;
+    }
+
+    // ---- text ------------------------------------------------------------
+
+    /** Lines no wider than one width, for places that are not the circle. */
+    function split(dc as Dc, text as String, font as Graphics.FontDefinition, width as Number, maxLines as Number) as Array {
+        var out = [];
+        while (out.size() < maxLines - 1 && dc.getTextWidthInPixels(text, font) > width) {
+            var n = fit(dc, text, font, width);
+            if (n == 0) { break; }
+            out.add(text.substring(0, n));
+            text = after(text, n);
+        }
+        out.add(text);
+        return out;
+    }
+
+    /**
+     * Characters of the longest start of text that fits and ends at a space.
+     * A text without spaces (an address) may also break after "." or "/".
+     */
+    function fit(dc as Dc, text as String, font as Graphics.FontDefinition, width as Number) as Number {
+        var chars = text.toCharArray();
+        var spaced = text.find(" ") != null;
+        var best = 0;
+        for (var i = 1; i < chars.size(); i += 1) {
+            var ch = chars[i];
+            var before = chars[i - 1];
+            if (ch == ' ' || (!spaced && (before == '.' || before == '/'))) {
+                if (dc.getTextWidthInPixels(text.substring(0, i), font) > width) { break; }
+                best = i;
+            }
+        }
+        return best;
+    }
+
+    function after(text as String, n as Number) as String {
+        var rest = text.substring(n, text.length());
+        return rest.length() > 0 && rest.substring(0, 1).equals(" ")
+            ? rest.substring(1, rest.length()) : rest;
+    }
+
+    /**
+     * Wrap inside the circle: line i starts at y + (i % per) * lh.
+     * null when the text does not fit, unless cut adds an ellipsis.
+     */
+    function wrap(dc as Dc, text as String, font as Graphics.FontDefinition, y as Number, lh as Number,
+            maxLines as Number, percent as Number, per as Number, cut as Boolean) as Array or Null {
+        var out = [];
+        while (text.length() > 0) {
+            var top = y + (out.size() % per) * lh;
+            var width = widthAt(top + lh / 6, top + lh * 5 / 6) * percent / 100;
+            if (dc.getTextWidthInPixels(text, font) <= width) {
+                out.add(text);
+                break;
+            }
+            var last = out.size() >= maxLines - 1;
+            var n = last ? 0 : fit(dc, text, font, width);
+            if (n == 0) {
+                if (!cut) { return null; }
+                // Only now an ellipsis, after a whole word where there is one.
+                var room = width - dc.getTextWidthInPixels("...", font);
+                n = fit(dc, text, font, room);
+                if (n == 0) {
+                    n = text.length();
+                    while (n > 1 && dc.getTextWidthInPixels(text.substring(0, n), font) > room) { n -= 1; }
+                }
+                out.add(text.substring(0, n) + "...");
+                break;
+            }
+            out.add(text.substring(0, n));
+            text = after(text, n);
+        }
+        return out;
+    }
+
+    // ---- hero ------------------------------------------------------------
+
+    function unitFont(dc as Dc, font as Graphics.FontDefinition) as Graphics.FontDefinition {
+        var a = Graphics.getFontAscent(font);
+        for (var f = Graphics.FONT_SMALL as Number; f > 0; f -= 1) {
+            if (a * 10 >= Graphics.getFontAscent(f as Graphics.FontDefinition) * 19) { return f as Graphics.FontDefinition; }
+        }
+        return Graphics.FONT_XTINY;
+    }
+
+    // Digits sit on the baseline with room above them inside the ascent.
+    function heroHeight(font as Graphics.FontDefinition) as Number {
+        var a = Graphics.getFontAscent(font);
+        return (font as Number) >= (Graphics.FONT_NUMBER_MILD as Number) ? a * 4 / 5 : a;
+    }
+
+    /** Draws when y is not null. Returns the width. */
+    function hero(dc as Dc, parts as Array, font as Graphics.FontDefinition, x as Number, y as Number or Null,
+            color as Number, unitColor as Number) as Number {
+        var uf = unitFont(dc, font);
+        var gap = px(0.012);
+        var group = px(0.045);
+        var base = y == null ? 0 : y + heroHeight(font);
+        var w = 0;
+        for (var i = 0; i < parts.size(); i += 2) {
+            var number = parts[i] as String;
+            var unit = parts[i + 1] as String;
+            if (i > 0) { w += group; }
+            if (y != null) {
+                paint(dc, color);
+                dc.drawText(x + w, base - Graphics.getFontAscent(font), font, number, Graphics.TEXT_JUSTIFY_LEFT);
+            }
+            w += dc.getTextWidthInPixels(number, font);
+            if (unit.length() > 0) {
+                w += gap;
+                if (y != null) {
+                    paint(dc, unitColor);
+                    dc.drawText(x + w, base - Graphics.getFontAscent(uf), uf, unit, Graphics.TEXT_JUSTIFY_LEFT);
+                }
+                w += dc.getTextWidthInPixels(unit, uf);
+            }
+        }
+        return w;
+    }
+
+    // ---- stack -----------------------------------------------------------
+
+    /**
+     * The one way text gets on the screen: centred between top and bottom,
+     * every line inside the circle. Smaller fonts first, then optional items
+     * go, and only then an ellipsis. Returns the y of the first block item.
+     */
+    function stack(dc as Dc, items as Array, top as Number, bottom as Number) as Number {
+        while (true) {
+            for (var k = 0; k <= 4; k += 1) {
+                var got = layout(dc, items, k, top, bottom, false);
+                if (got != null) { return draw(dc, items, got); }
+            }
+            var drop = items.size() - 1;
+            while (drop >= 0 && !(items[drop] as Array)[4]) { drop -= 1; }
+            if (drop < 0) { break; }
+            items = items.slice(0, drop).addAll(items.slice(drop + 1, null));
+        }
+        var got = layout(dc, items, 4, top, bottom, true);
+        return draw(dc, items, got as Array);
+    }
+
+    /** [y, k, rows] with rows[i] = lines, font or height of item i. */
+    function layout(dc as Dc, items as Array, k as Number, top as Number, bottom as Number,
+            cut as Boolean) as Array or Null {
+        var band = bottom - top;
+        var gap = px(0.012);
+        var limit = 20;
+        var total = 0;
+        for (var i = 0; i < items.size(); i += 1) {
+            var item = items[i] as Array;
+            var content = item[0];
+            var font = max(0, item[1] - k) as Graphics.FontDefinition;
+            total += content instanceof Number ? content
+                : (content instanceof Array ? heroHeight(font) : dc.getFontHeight(font)) + gap;
+        }
+        while (true) {
+            var y0 = 0;
+            var rows = [];
+            for (var pass = 0; pass < 3; pass += 1) {
+                y0 = top + max(0, (band - total) / 2);
+                var y = y0;
+                rows = [];
+                for (var i = 0; i < items.size(); i += 1) {
+                    var item = items[i] as Array;
+                    var content = item[0];
+                    var font = max(0, item[1] - k) as Graphics.FontDefinition;
+                    if (content instanceof Number) {
+                        rows.add(null);
+                        y += content;
+                    } else if (content instanceof Array) {
+                        var h = heroHeight(font);
+                        // A third of the screen, and whole.
+                        if (!cut && (h > s / 3
+                                || hero(dc, content, font, 0, null, 0, 0) > widthAt(y, y + h))) {
+                            return null;
+                        }
+                        rows.add(font);
+                        y += h + gap;
+                    } else {
+                        var lh = dc.getFontHeight(font);
+                        var most = min(item[3], limit);
+                        var lines = wrap(dc, content, font, y, lh, most, 100, 1000, cut);
+                        if (lines == null) { return null; }
+                        // Narrower while it stays as few lines, so no word is left alone.
+                        for (var percent = 85; lines.size() > 1 && percent >= 65; percent -= 10) {
+                            var even = wrap(dc, content, font, y, lh, lines.size(), percent, 1000, false);
+                            if (even == null) { break; }
+                            lines = even;
+                        }
+                        rows.add(lines);
+                        y += lines.size() * lh + gap;
+                    }
+                }
+                if (y - y0 == total) { break; }
+                total = y - y0;
+            }
+            if (total - gap <= band) { return [y0, k, rows]; }
+            if (!cut) { return null; }
+            if (limit <= 1) { return [y0, k, rows]; }
+            limit = limit > 8 ? 8 : limit - 1;
+        }
+        return null;
+    }
+
+    function draw(dc as Dc, items as Array, got as Array) as Number {
+        var y = got[0] as Number;
+        var k = got[1] as Number;
+        var rows = got[2] as Array;
+        var block = -1;
+        for (var i = 0; i < items.size(); i += 1) {
+            var item = items[i] as Array;
+            var content = item[0];
+            var font = max(0, item[1] - k) as Graphics.FontDefinition;
+            if (content instanceof Number) {
+                if (block < 0) { block = y; }
+                y += content;
+                continue;
+            }
+            if (content instanceof Array) {
+                var w = hero(dc, content, font, 0, null, 0, 0);
+                hero(dc, content, font, c - w / 2, y, item[2], item[3]);
+                y += heroHeight(font) + px(0.012);
+                continue;
+            }
+            var lines = rows[i] as Array;
+            var lh = dc.getFontHeight(font);
+            paint(dc, item[2]);
+            for (var j = 0; j < lines.size(); j += 1) {
+                dc.drawText(c, y, font, lines[j] as String, Graphics.TEXT_JUSTIFY_CENTER);
+                y += lh;
+            }
+            y += px(0.012);
+        }
+        return block;
+    }
+}
