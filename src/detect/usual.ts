@@ -7,7 +7,7 @@ import {
   scoreFromSleep,
   scoreFromStress,
 } from "../tools/recovery.js";
-import { buildBaseline, meanOf } from "./baseline.js";
+import { buildBaseline, DEFAULT_MINIMUM_COUNT, meanOf } from "./baseline.js";
 import { loadRatio } from "./detectors.js";
 import type { DetectorInput, Finding } from "./findings.js";
 import type { MetricKind } from "../history/schema.js";
@@ -27,6 +27,23 @@ export type UsualSet = Record<UsualKey, WatchUsual | null>;
 /** The number a card shows and its day; null when the card is empty. */
 export type CardDay = { date: string; value: number } | null;
 export type UsualCards = Partial<Record<"recovery" | "sleep" | "stress" | "resting_hr", CardDay>>;
+
+/** The numbers behind a WatchUsual, for a surface with room to print them. */
+export interface UsualDetail {
+  /** The number on the card and its day. For load, the ratio itself. */
+  value: number;
+  date: string;
+  /** In the unit of the card, the spread after its floor. Null without a baseline. */
+  median: number | null;
+  spread: number | null;
+  unit: string;
+  places: number;
+  text: string | null;
+  positions: (number | null)[] | null;
+  /** How many of the 28 days have a value, and how many a baseline takes. Null for load. */
+  days: number | null;
+  needed: number | null;
+}
 
 const BASELINE_DAYS = 28;
 const POSITIONS = 7;
@@ -115,7 +132,7 @@ interface Metric {
   on: (date: string) => number | null;
 }
 
-function usualOf(today: string, metric: Metric, card: CardDay | undefined): WatchUsual | null {
+function usualOf(today: string, metric: Metric, card: CardDay | undefined): UsualDetail | null {
   if (card === null) {
     return null;
   }
@@ -135,9 +152,10 @@ function usualOf(today: string, metric: Metric, card: CardDay | undefined): Watc
     }
   }
 
+  const shown = { value, date, unit: metric.unit, places: metric.places, days: history.length, needed: DEFAULT_MINIMUM_COUNT };
   const baseline = buildBaseline(history);
   if (!baseline) {
-    return null;
+    return { ...shown, median: null, spread: null, text: null, positions: null };
   }
 
   const spread = Math.max(baseline.mad / MAD_PER_SIGMA, metric.floor);
@@ -149,14 +167,16 @@ function usualOf(today: string, metric: Metric, card: CardDay | undefined): Watc
     positions.push(place(metric.on(daysBefore(date, back))));
   }
 
-  return [
-    differenceText(value - baseline.median, metric.unit, metric.places),
-    ...positions,
-    place(value),
-  ];
+  return {
+    ...shown,
+    median: baseline.median,
+    spread,
+    text: differenceText(value - baseline.median, metric.unit, metric.places),
+    positions: [...positions, place(value)],
+  };
 }
 
-function loadUsual(input: DetectorInput): WatchUsual | null {
+function loadUsual(input: DetectorInput): UsualDetail | null {
   const load = loadRatio(input);
   if (!load) {
     return null;
@@ -164,14 +184,39 @@ function loadUsual(input: DetectorInput): WatchUsual | null {
 
   const shown = roundTo(load.ratio, 1);
   const text = shown === 1 ? "at your usual" : `${shown.toFixed(1)}x your usual`;
-  return [text, ...Array<null>(POSITIONS - 1).fill(null), loadPosition(load.ratio)];
+  return {
+    value: load.ratio,
+    date: input.now.toISODate() ?? "",
+    median: 1,
+    spread: null,
+    unit: "x",
+    places: 1,
+    text,
+    positions: [...Array<null>(POSITIONS - 1).fill(null), loadPosition(load.ratio)],
+    days: null,
+    needed: null,
+  };
+}
+
+/** The tuples the watch gets: only a metric with a baseline has one. */
+export function buildUsual(input: DetectorInput, cards: UsualCards = {}): UsualSet {
+  const details = usualDetails(input, cards);
+  const set = {} as UsualSet;
+  for (const key of USUAL_KEYS) {
+    const detail = details[key];
+    set[key] = detail?.positions && detail.text ? [detail.text, ...detail.positions] : null;
+  }
+  return set;
 }
 
 /**
  * Every metric against its usual. A key left out of `cards` takes today's stored
  * figure; a card that was passed decides the number and the day itself.
  */
-export function buildUsual(input: DetectorInput, cards: UsualCards = {}): UsualSet {
+export function usualDetails(
+  input: DetectorInput,
+  cards: UsualCards = {}
+): Record<UsualKey, UsualDetail | null> {
   const today = input.now.toISODate() ?? "";
   const ageOf = (card: CardDay | undefined): number =>
     card

@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { DateTime } from "luxon";
-import { buildUsual, findingNumbers, loadPosition } from "../src/detect/usual.js";
+import { buildUsual, findingNumbers, loadPosition, usualDetails } from "../src/detect/usual.js";
 import type { DetectorInput, Finding, FindingKind } from "../src/detect/findings.js";
 import type { MetricKind } from "../src/history/schema.js";
 import type { StoredActivity } from "../src/history/store.js";
@@ -50,6 +50,37 @@ describe("how much history a usual needs", () => {
   it("only counts the 28 days before today", () => {
     const old = (ago: number) => (ago === 0 || ago > 28 ? 50 : ago <= 13 ? 50 : undefined);
     assert.equal(buildUsual(input({ resting_hr: old })).resting_hr, null);
+  });
+});
+
+describe("the numbers behind the tuple", () => {
+  it("gives the median and the spread after the floor, and the tuple's own text and positions", () => {
+    const stored = input({ resting_hr: resting(53, 50) });
+    const detail = usualDetails(stored).resting_hr;
+    assert.deepEqual(detail, {
+      value: 53, date: day(0), median: 50, spread: 1.5, unit: " bpm", places: 0,
+      text: "3 bpm above usual", positions: [0, 0, 0, 0, 0, 0, 67], days: 28, needed: 14,
+    });
+    assert.deepEqual(buildUsual(stored).resting_hr, [detail.text, ...detail.positions!]);
+  });
+
+  it("keeps the value while there is not enough history, and is null with no value", () => {
+    const details = usualDetails(input({ resting_hr: resting(53, 50, 5) }));
+    assert.deepEqual(details.resting_hr, {
+      value: 53, date: day(0), median: null, spread: null, unit: " bpm", places: 0,
+      text: null, positions: null, days: 5, needed: 14,
+    });
+    assert.equal(details.stress, null);
+  });
+
+  it("gives the load ratio against 1", () => {
+    const runs = [1, 8, 15, 22].map(
+      (ago) => ({ activityId: ago, date: day(ago), durationSeconds: 3600, avgHr: 150 }) as StoredActivity
+    );
+    assert.deepEqual(usualDetails(input({ resting_hr: () => 50, max_hr: () => 190 }, NOW, runs)).load, {
+      value: 1, date: day(0), median: 1, spread: null, unit: "x", places: 1,
+      text: "at your usual", positions: [null, null, null, null, null, null, 0], days: null, needed: null,
+    });
   });
 });
 

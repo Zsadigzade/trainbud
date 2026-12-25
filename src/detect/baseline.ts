@@ -16,7 +16,7 @@ import type { MetricPoint } from "../history/store.js";
 const MAD_TO_SIGMA = 0.6745;
 
 /** Two weeks is the least that describes a person rather than a fortnight's mood. */
-const DEFAULT_MINIMUM_COUNT = 14;
+export const DEFAULT_MINIMUM_COUNT = 14;
 
 export interface Baseline {
   median: number;
