@@ -866,19 +866,20 @@ class TrainBudApp extends Application.AppBase {
             return;
         }
 
-        if (responseCode != 200 || data == null || !(data instanceof Dictionary)) {
-            return;
-        }
-
-        // The code can also simply run out while the poll is still succeeding.
-        // Nothing checked, so an unapproved code was polled for as long as the
-        // app stayed open, against a token the server had already deleted.
-        if (isPairCodeExpired()) {
+        // The code can also simply run out, while the polls succeed or while
+        // they fail. Nothing checked, so the screen stayed at "0:00 left" and
+        // no key did anything. An approval that arrives late still counts.
+        var readable = responseCode == 200 && data instanceof Dictionary;
+        if (isPairCodeExpired() && !(readable && (data as Dictionary).get("approved") == true)) {
             stopPairTimer();
             _pairErrorCode = null;
             _pairFailClass = Fail.EXPIRED;
             setStatus("pairing_error");
             WatchUi.requestUpdate();
+            return;
+        }
+
+        if (!readable) {
             return;
         }
 

@@ -80,6 +80,9 @@ watch screens need server 0.10.0.
   for races already stored. A race now needs a date.
 - **A training summary of N days covers N dates**, not N+1.
 - **A day is written in one transaction**, so a crash cannot leave it half stored.
+- **Watch: a pairing code that runs out while the phone or server is away says so**, instead of
+  staying at "0:00 left".
+- **Watch: long answers are wrapped in full**, also past a word that is wider than the screen.
 - For contributors: the test suite can no longer reach the network or a real database.
 
 ## [0.9.0] — server 0.9.0 · watch 2.1.0 — 2026-09-18

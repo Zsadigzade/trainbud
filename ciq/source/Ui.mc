@@ -358,12 +358,18 @@ module Ui {
         while (text.length() > 0) {
             var top = y + (out.size() % per) * lh;
             var width = widthAt(top + lh / 6, top + lh * 5 / 6) * percent / 100;
-            if (dc.getTextWidthInPixels(text, font) <= width) {
+            // No line holds 200 characters, and the width of thousands overflows.
+            if (text.length() < 200 && dc.getTextWidthInPixels(text, font) <= width) {
                 out.add(text);
                 break;
             }
             var last = out.size() >= maxLines - 1;
             var n = last ? 0 : fit(dc, text, font, width);
+            if (n == 0 && cut && !last) {
+                // A word wider than the line: split it, the rest still follows.
+                n = 1;
+                while (n < text.length() && dc.getTextWidthInPixels(text.substring(0, n + 1), font) <= width) { n += 1; }
+            }
             if (n == 0) {
                 if (!cut) { return null; }
                 // Only now an ellipsis, after a whole word where there is one.
