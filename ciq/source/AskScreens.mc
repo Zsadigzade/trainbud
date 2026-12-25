@@ -25,7 +25,7 @@ module AskScreens {
                 Ui.stack(dc, [
                     [app.getPromptText(0), 4, Ui.WHITE, 3],
                     [Lang.format(CardScreens.text(Rez.Strings.AskFor), [Notices.verb(), app.getPromptCount()]),
-                        1, Ui.sec, 2]
+                        0, Ui.sec, 2]
                 ], top, Ui.floor());
             } else if (status.equals("choose")) {
                 var top = Ui.title(dc, Lang.format(CardScreens.text(Rez.Strings.AskOf),
