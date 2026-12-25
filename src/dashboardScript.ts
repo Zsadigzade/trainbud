@@ -197,6 +197,8 @@ export const DASHBOARD_SCRIPT = `
       $('button', card).disabled = p.expires_in <= 0;
     });
     var line = $('#watch-wait');
+    // Rewritten only on a change: a new link on every poll would drop the keyboard focus.
+    if (!!$('a', line) === pending.length > 0) { return; }
     line.textContent = pending.length ? 'A watch is waiting. Connect it on ' : 'No watch is waiting now.';
     if (pending.length) {
       var link = make('a', '', 'Today');

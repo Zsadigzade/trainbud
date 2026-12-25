@@ -1,0 +1,84 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import { DASHBOARD_SCRIPT } from "../src/dashboardScript.js";
+
+// Just enough of a page to run the real client script: any selector finds an
+// element, and only appended children can be searched for.
+function element(tag = ""): any {
+  const found = new Map<string, any>();
+  let text = "";
+  const el: any = {
+    tag,
+    children: [] as any[],
+    listeners: {} as Record<string, (e?: unknown) => void>,
+    classList: { add() {}, toggle() {} },
+    content: { firstElementChild: { cloneNode: () => element() } },
+    get textContent() { return text; },
+    set textContent(value: string) { text = value; el.children = []; },
+    addEventListener(type: string, handler: (e?: unknown) => void) { el.listeners[type] = handler; },
+    append(...nodes: any[]) { el.children.push(...nodes); },
+    appendChild(node: any) { el.children.push(node); },
+    setAttribute() {},
+    getAttribute: () => null,
+    querySelectorAll: () => [],
+    querySelector(sel: string) {
+      if (sel === "a") return el.children.find((c: any) => c.tag === "a") ?? null;
+      if (!found.has(sel)) found.set(sel, element());
+      return found.get(sel);
+    },
+  };
+  return el;
+}
+
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+async function open() {
+  const server = { pending: [] as { code: string; expires_in: number }[], status: 200, down: false };
+  const seen = { reloads: 0, clock: 0, tick: () => {} };
+  const document = Object.assign(element(), { documentElement: element(), createElement: element, hidden: false });
+  vm.runInNewContext(DASHBOARD_SCRIPT, {
+    document,
+    location: { search: "", hash: "", reload: () => { seen.reloads += 1; } },
+    addEventListener() {},
+    scrollTo() {},
+    URLSearchParams,
+    Date: { now: () => seen.clock },
+    setTimeout: () => 0,
+    clearTimeout() {},
+    setInterval: (fn: () => void) => { seen.tick = fn; },
+    fetch: async () => {
+      if (server.down) throw new Error("refused");
+      const { status, pending } = server;
+      return { ok: status === 200, status, json: async () => ({ pending, checks: [] }) };
+    },
+  });
+  await settle();
+  const comeBack = async () => {
+    seen.clock += 700_000;
+    document.listeners["visibilitychange"]?.();
+    await settle();
+  };
+  return { server, seen, comeBack, $: (sel: string) => document.querySelector(sel) };
+}
+
+describe("the dashboard's client script", () => {
+  it("keeps the link of a waiting watch in place from poll to poll, so it keeps the focus", async () => {
+    const page = await open();
+    const line = page.$("#watch-wait");
+    const poll = async () => { page.seen.tick(); await settle(); };
+
+    page.server.pending = [{ code: "123456", expires_in: 300 }];
+    await poll();
+    const link = line.querySelector("a");
+    assert.ok(link);
+    await poll();
+    assert.equal(line.querySelector("a"), link);
+
+    page.server.pending = [];
+    await poll();
+    assert.equal(line.querySelector("a"), null);
+    assert.equal(line.textContent, "No watch is waiting now.");
+  });
+
+});
