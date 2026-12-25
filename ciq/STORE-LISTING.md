@@ -127,7 +127,7 @@ to land on the right day.
 | Launcher icons | `ciq/resources-launcher-<size>/drawables/` | 35–70, exact per device | generated |
 | Store icon | `ciq/store/store_icon.png` | 130×130 | generated |
 | Cover | `ciq/store/cover_500.png` | 500×500 | generated |
-| Screenshots | `ciq/store/screenshots/store/` | 390×390, under 150 KB each | captured 2026-09-04 from the fr70 simulator, screen only: today, week, recovery, overview, ask |
+| Screenshots | `ciq/store/screenshots/store/` | 390×390, under 150 KB each | captured 2026-12-25 from the fr70 simulator, screen only: today, week, recovery, overview, ask |
 
 Icons come from `scripts/generate-icons.ps1`; re-run it after changing the product
 list and it rewrites `monkey.jungle` to match. The previous set was a large letter
