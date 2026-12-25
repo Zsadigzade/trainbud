@@ -139,7 +139,15 @@ module Notices {
         Ui.stack(dc, [[line, 3, Ui.WHITE, 3]], Ui.headTop(), Ui.floor());
     }
 
-    function setup(dc as Dc) as Void {
+    // On the fr55 the address never fits whole under the title and the words.
+    (:lowMem) function setup(dc as Dc) as Void {
+        Ui.stack(dc, [
+            [CardScreens.text(Rez.Strings.SetupTitle), 3, Ui.WHITE, 2],
+            [CardScreens.text(Rez.Strings.SetupBody), 1, Ui.sec, 5]
+        ], Ui.headTop(), Ui.floor());
+    }
+
+    (:fullUi) function setup(dc as Dc) as Void {
         var head = CardScreens.text(Rez.Strings.SetupTitle);
         var body = [CardScreens.text(Rez.Strings.SetupBody), 1, Ui.sec, 5];
         if (Ui.mono) {
@@ -149,11 +157,11 @@ module Notices {
             return;
         }
         Ui.stack(dc, [
-            [head, 3, Ui.WHITE, 2, true],
+            [head, 3, Ui.WHITE, 2],
             body,
             // Two items, and the second may only break at its slash.
-            [CardScreens.text(Rez.Strings.SetupHost), 0, Ui.sec, 1],
-            [CardScreens.text(Rez.Strings.SetupRepo), 0, Ui.sec, 2]
+            [CardScreens.text(Rez.Strings.SetupHost), 0, Ui.sec, 1, true],
+            [CardScreens.text(Rez.Strings.SetupRepo), 0, Ui.sec, 2, true]
         ], Ui.headTop(), Ui.floor());
     }
 

@@ -230,6 +230,18 @@ module Ui {
 
     // ---- title -----------------------------------------------------------
 
+    // As wrap() measures a title in its smallest font.
+    (:lowMem) function titleFits(dc as Dc, text as String) as Boolean {
+        var h = dc.getFontHeight(Graphics.FONT_XTINY);
+        return wrap(dc, text, Graphics.FONT_XTINY, px(0.175) - h / 2, h, 1, 100, 1000, false) != null;
+    }
+
+    (:fullUi) function titleFits(dc as Dc, text as String) as Boolean {
+        if (mono) { return beside(dc, text); }
+        var h = dc.getFontHeight(Graphics.FONT_XTINY);
+        return wrap(dc, text, Graphics.FONT_XTINY, px(0.175) - h / 2, h, 1, 100, 1000, false) != null;
+    }
+
     /** Same height on every screen. Returns where the body may start. */
     function title(dc as Dc, text as String, color as Number) as Number {
         var font = s > 218 ? Graphics.FONT_TINY : Graphics.FONT_XTINY;

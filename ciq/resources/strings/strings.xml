@@ -13,6 +13,7 @@
     <string id="CardActivity">Activity</string>
     <string id="CardStress">Stress</string>
     <string id="StaleTitle">$1$, $2$ ago</string>
+    <string id="StaleAge">$1$ ago</string>
     <string id="Loading">Loading...</string>
     <string id="NoData">No data</string>
     <string id="LabelResting">Resting HR</string>

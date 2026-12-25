@@ -442,11 +442,11 @@ module ScreenTour {
                 "stress"   => 41,
                 "vo2max"   => 48
             },
-            "recovery" => { "score" => 62, "label" => "Light", "resting_hr" => 48, "max_hr" => 178 },
+            "recovery" => { "score" => 62, "label" => "Light", "resting_hr" => 52, "max_hr" => 178 },
             "sleep"    => { "hours" => 6.3, "score" => 71, "label" => "Fair" },
             "stress"   => { "avg" => 41, "label" => "Moderate" },
             "vo2max"   => { "value" => 48, "trend" => "steady" },
-            "heart_rate" => { "resting" => 48, "max" => 178 },
+            "heart_rate" => { "resting" => 52, "max" => 178 },
             "activity" => {
                 "name" => "Evening Threshold Intervals",
                 "duration_min" => 62,

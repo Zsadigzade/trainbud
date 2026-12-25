@@ -32,7 +32,11 @@ module CardScreens {
         var age = Time.now().value() - cachedAt;
         var shown = age < 3600 ? Ui.max(1, age / 60) + "m"
             : age < 86400 ? (age / 3600) + "h" : (age / 86400) + "d";
-        return Ui.title(dc, Lang.format(text(Rez.Strings.StaleTitle), [name, shown]), Palette.CAUTION);
+        // Never an ellipsis: first the word "ago" goes, then the name.
+        var line = Lang.format(text(Rez.Strings.StaleTitle), [name, shown]);
+        if (!Ui.titleFits(dc, line)) { line = name + " " + shown; }
+        if (!Ui.titleFits(dc, line)) { line = Lang.format(text(Rez.Strings.StaleAge), [shown]); }
+        return Ui.title(dc, line, Palette.CAUTION);
     }
 
     function message(dc as Dc, top as Number, head as String) as Void {
