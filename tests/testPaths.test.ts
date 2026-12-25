@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { it } from "node:test";
@@ -11,13 +12,17 @@ it("replaces inherited data paths before any test runs", () => {
   const names = ["TRAINBUD", "GARMIN"].flatMap((prefix) =>
     ["CACHE", "SESSION", "LOG"].map((kind) => `${prefix}_${kind}_PATH`)
   );
-  // Preloaded into every node process of the run: print what it was given, then
-  // stop before a single test file starts.
-  const probe = `data:text/javascript,process.stdout.write(JSON.stringify(process.env)+String.fromCharCode(10));process.exit(0)`;
+  // Preloaded into every node process of the run: note the paths it was given,
+  // then stop before a single test file starts. In a file, because the test
+  // runner of Node 22 writes its own lines to stdout.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trainbud-paths-"));
+  const out = path.join(dir, "given.json");
+  const probe = `data:text/javascript,import{writeFileSync}from"node:fs";writeFileSync(process.env.PROBE_OUT,JSON.stringify(${JSON.stringify(names)}.map((n)=>process.env[n]??null)));process.exit(0)`;
 
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     ...Object.fromEntries(names.map((name) => [name, inherited])),
+    PROBE_OUT: out,
   };
   // Set by the test runner we are inside; a nested `--test` would skip itself.
   delete env.NODE_TEST_CONTEXT;
@@ -27,9 +32,12 @@ it("replaces inherited data paths before any test runs", () => {
     encoding: "utf8",
   });
 
-  assert.equal(result.status, 0, result.stderr);
-  const given = JSON.parse(result.stdout.split("\n")[0]!) as Record<string, string>;
-  for (const name of names) {
-    assert.notEqual(given[name], inherited, name);
+  try {
+    assert.equal(result.status, 0, result.stderr);
+    const given = JSON.parse(fs.readFileSync(out, "utf8")) as (string | null)[];
+    assert.equal(given.length, names.length);
+    given.forEach((value, i) => assert.notEqual(value, inherited, names[i]));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
