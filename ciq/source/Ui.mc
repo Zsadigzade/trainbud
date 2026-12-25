@@ -94,11 +94,9 @@ module Ui {
     }
 
     /** Highest y of a screen without a title. */
-    function headTop() as Number { return mono && sub != null ? underWindow() : s - floor(); }
+    function headTop() as Number { return mono && sub != null ? sub.y + sub.height + 7 : s - floor(); }
 
     // The bezel round the window covers a few pixels more than the window.
-    (:fullUi) function underWindow() as Number { return sub.y + sub.height + 7; }
-    (:lowMem) function underWindow() as Number { return 0; }
 
     /** Lowest y the body may use: the page dots sit under it. */
     function floor() as Number { return c + radius() - max(6, px(0.04)); }
@@ -163,6 +161,7 @@ module Ui {
 
     (:fullUi)
     function lineHistory(dc as Dc, usual as Array, m as Number, y as Number, half as Number) as Void {
+        if (mono) { return; }
         for (var i = 1; i < usual.size() - 1; i += 1) {
             var p = usual[i];
             if (p != null) {
@@ -188,7 +187,7 @@ module Ui {
         } else {
             dc.fillRoundedRectangle(m - half / 3, y - h / 2, half * 2 / 3, h + 1, h / 2);
         }
-        if (past && !mono) { lineHistory(dc, usual, m, y, half); }
+        if (past) { lineHistory(dc, usual, m, y, half); }
         var today = usual[usual.size() - 1];
         if (color != null && usual.size() > 1 && today != null) {
             var x = m + (today * half / 100 * slide).toNumber();
@@ -255,7 +254,7 @@ module Ui {
         for (var i = 0; i < lines.size(); i += 1) {
             dc.drawText(x, top + i * h, font, lines[i] as String, Graphics.TEXT_JUSTIFY_CENTER);
         }
-        return mono && sub != null ? underWindow() : y + h / 2;
+        return mono && sub != null ? sub.y + sub.height + 7 : y + h / 2;
     }
 
     // Two even lines: "AI not / set up", not "AI not set / up".
@@ -443,7 +442,7 @@ module Ui {
             var drop = items.size() - 1;
             while (drop >= 0 && (items[drop] as Array).size() < 5) { drop -= 1; }
             if (drop < 0) { break; }
-            items = items.slice(0, drop).addAll(items.slice(drop + 1, null));
+            items.remove(items[drop]);
         }
         var got = layout(dc, items, 9, top, bottom, most, true);
         return draw(dc, items, got as Array);

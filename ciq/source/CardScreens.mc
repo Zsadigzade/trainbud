@@ -299,17 +299,19 @@ module CardScreens {
         var size = Graphics.FONT_MEDIUM as Number;
         var drop = 0;
         var under = 0;
+        var small = Graphics.FONT_TINY as Graphics.FontDefinition;
         while (true) {
             // The strip clears the tails of "y" and "p" above it.
             if (!Ui.mono) {
-                drop = Graphics.getFontDescent(Ui.min(size, Graphics.FONT_TINY) as Graphics.FontDefinition) + Ui.px(0.014);
+                small = Ui.min(size, Graphics.FONT_TINY) as Graphics.FontDefinition;
+                drop = Graphics.getFontDescent(small) + Ui.px(0.014);
                 under = drop + Ui.px(0.022);
             }
             if (size == 0 || Graphics.getFontAscent(size as Graphics.FontDefinition) + under <= row) { break; }
             size -= 1;
         }
         var font = size as Graphics.FontDefinition;
-        var small = Ui.min(size, Graphics.FONT_TINY) as Graphics.FontDefinition;
+        if (Ui.mono) { small = Ui.min(size, Graphics.FONT_TINY) as Graphics.FontDefinition; }
         var ascent = Graphics.getFontAscent(font);
 
         for (var i = 0; i < 4; i += 1) {
