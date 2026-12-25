@@ -286,7 +286,7 @@ commit to it:
 |---|---|---|
 | `doctor` was green, now it is red, nothing changed | The session that started the stack was closed, and jobs die with their session | This is what `install-always-on.ps1` ends. Before it existed, `start-watch-stack.ps1` used `Start-Job` |
 | Tunnel URL loads in a browser, watch says `-400` | Tunnel up, server down; you are reading the tunnel's own error page | `trainbud doctor`, never a browser. The watchdog catches this within 5 minutes |
-| `Setup required` on a fresh watch install | The store build ships an empty `ServerUrl` on purpose | Enter the hostname in Garmin Connect → widget settings |
+| `Connect your server` on a fresh watch install | The store build ships an empty `ServerUrl` on purpose | Enter the hostname in Garmin Connect → widget settings |
 | Task shows `0x1` in Last Run Result | The server exited | `.trainbud/logs/server.log` |
 | A blank terminal tab appears | The task is **Interactive**, not S4U | Re-run the installer elevated; check `LogonType` and that `node` is in `SessionId 0` |
 | `0xC000013A` in Last Run Result | `STATUS_CONTROL_C_EXIT` — a console was closed under it, not a crash | Should be impossible under S4U; if you see it, the task reverted to Interactive |

@@ -1,6 +1,6 @@
 # TrainBud Privacy Policy
 
-**Last updated:** September 4, 2026
+**Last updated:** December 25, 2026
 
 TrainBud is an open-source Connect IQ app and companion server project maintained by Zsadigzade.
 
@@ -27,7 +27,7 @@ none is planned. Both are described under "What is stored on your computer" belo
   watch are unaffected. A watch paired before 0.5.2 still holds the server API key
   itself: re-pair it to swap that for a scoped token
 - Sends authenticated requests to that server over HTTPS to fetch a health summary, and —
-  only if you use the Ask AI card — to submit a preset question
+  only if you use the Ask card — to submit a preset question
 - Includes, on that same summary request, the id of the card you were last looking at
   (for example `card=today`) and the app version. Your server counts these locally so the
   dashboard can show you which screens you actually use. It is sent to **your** server on

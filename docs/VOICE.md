@@ -37,12 +37,12 @@ Text-to-speech needs no such split and works on both.
 ### Setting up iPhone speech
 
 1. Get a key at [console.groq.com/keys](https://console.groq.com/keys)
-2. Dashboard → **AI** → **Groq API key** → Save
+2. Dashboard → **Settings** → **Speaking on an iPhone** → **Groq API key** → **Save speech key**
 3. Reload `/voice` on the phone
 
 Groq's `whisper-large-v3-turbo` is about **$0.04 per hour of audio**, so a
 ten-second question costs roughly a hundredth of a cent. Every call is recorded
-in the usage table and counts against the spending cap you set on the dashboard.
+under **Settings** → **AI cost** and counts against the monthly limit you set on the dashboard.
 
 Transcription is billed by audio duration rather than tokens, so those rows
 carry zero tokens and a cost computed from seconds. A call whose duration the

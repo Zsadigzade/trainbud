@@ -4,7 +4,7 @@ TrainBud project knowledge lives in an external Obsidian vault, not in this repo
 
 **Location:** `C:\Users\zsadi\Desktop\Vault\First Vault\05-Projects\trainbud\`
 
-**Current release:** v0.2.0 (publish-ready)
+**Current release:** v0.10.0
 
 | Doc | Path |
 |-----|------|

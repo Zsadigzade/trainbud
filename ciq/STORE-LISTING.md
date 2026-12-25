@@ -27,64 +27,50 @@ Health & Fitness
 
 ## Short description
 
-Sees what stands out in your training history — resting heart rate, sleep debt, load — and lets you ask about it from your wrist.
+See where today sits against your own usual, on the rim of your watch. Needs your own TrainBud server.
 
 ## Full description
 
-Your watch already shows you today's numbers. TrainBud's companion server keeps a year
-of them on your own machine, and tells you what actually stands out — with the rule
-that decided it written out, so you can read it and change it.
+Is today normal for you? TrainBud draws the answer around the edge of the screen.
 
-TrainBud opens on Today: the things worth knowing, in plain language.
-• "Resting heart rate 4 bpm above your 28-day baseline, 3 days running"
-• "5.6 h of sleep short of your usual 6.3 h over the last 7 nights"
-• "This week's training load is 1.6x your four-week average"
+The band at the top is your usual range, taken from your own last 28 days. The large dot is today. The small dots are the six days before. Left of the band is lower than usual, right is higher. In the middle: one big number and a short line.
 
-Findings describe what was measured and what it means for training. They are never a
-diagnosis, and the app says when it does not yet have enough history to compare
-anything — a new watch has no baseline for the first two weeks, and TrainBud tells you
-that rather than pretending everything is fine.
+THIS APP NEEDS YOUR OWN SERVER. It does not work on its own. See SETUP below.
 
-Ask opens with a question drawn from those same findings, so instead of the same five
-generic prompts every day you get "Why is my resting HR up?" on the day it is. You can
-also write up to five questions of your own in the companion dashboard, and those come
-first.
+WHAT YOU SEE
+• Today: what is different, for example resting heart rate above your usual, short sleep, lower HRV, or a jump in training load. "All normal" when nothing is.
+• Week: training time for each of the last 7 days, sessions, and load change
+• You vs usual: recovery, sleep, resting heart rate and stress on one screen
+• Recovery, Sleep and Stress: today's number against your usual
+• Activity: your latest workout, with VO2 max
+• Ask and Insight: optional AI text about your own numbers
+• Glance: recovery and sleep, or the top finding
 
-The numbers are all still there, one swipe on. Each is drawn against your own usual range,
-not a population table:
-• Week — training time per day, sessions, load change and what is coming
-• You vs usual — recovery, sleep, resting heart rate and stress on one screen
-• Recovery, Sleep, Stress — today's value on your usual range, with the difference in words
-• Activity — latest workout with distance, duration, heart rate and VO2 max
-• AI Insight — a daily one-line tip built from what stood out
+On the Today card, press START or tap to see the rule behind a finding, and mute it for 3 days if you already know the reason. (Not on Forerunner 55.)
 
-The glance shows the most important finding when there is one, and your recovery and
-sleep when there is not. If the server is briefly unreachable, the widget shows the last
-data it fetched, with its age.
+You choose which cards appear, and their order, in the dashboard on your computer.
 
-SETUP REQUIRED — THIS APP NEEDS YOUR OWN SERVER
-TrainBud is the watch front end for a free, open-source companion server that you run
-yourself. It does not work standalone.
+TrainBud needs 14 days of data before it can show your usual. Until then it says that it is still learning.
 
-1. Install the `trainbud` companion server on your PC or Mac (Node.js 20+)
-2. Run: `trainbud serve`
-3. Expose it over HTTPS with a tunnel (Cloudflare Tunnel or ngrok both work)
-4. In the Connect IQ app settings for TrainBud, enter that HTTPS URL
-5. Open the dashboard link the server prints, and approve the six-digit code shown on
-   your watch — this pairs the watch, so no API key is ever typed on the device
+SETUP
+You need a computer that stays on, and an HTTPS address that reaches it.
+1. Install Node.js 22.12 or newer
+2. Run: npx trainbud setup
+3. Run: npx trainbud serve
+4. Make it reachable over HTTPS with a tunnel (for example Cloudflare Tunnel or ngrok)
+5. In this app's settings on your phone, enter that HTTPS address
+6. Open the dashboard and approve the 6-digit code shown on your watch
 
-AI features are optional and off by default. They require your own Anthropic API key,
-entered once in the companion dashboard. No AI runs on the watch: your question is sent
-to your own server, which calls the AI provider on your behalf and returns the text.
+The server signs in to the account your watch syncs to and keeps the history on your computer. Accounts with two-step sign-in are not supported.
 
-HEALTH DISCLAIMER
-TrainBud is for general wellness and training information only. It is not a medical
-device, it does not diagnose, treat or prevent any condition, and its output — including
-AI-generated text — is not medical advice. Consult a qualified professional before
-making decisions about your health or training load.
+Use server 0.10.0 or newer. With an older server the new pictures are missing.
 
-TrainBud is an independent open-source project, not affiliated with, endorsed by or
-sponsored by any device or platform vendor.
+AI is optional. It needs your own Anthropic API key, and Anthropic charges you for each use. You can set a monthly limit. When you use AI, your question and a summary of your recent numbers go from your server to Anthropic.
+
+NOT MEDICAL ADVICE
+TrainBud is for general wellness and training information only. It is not a medical device. It does not diagnose, treat or prevent any condition, and nothing it shows, including AI text, is medical advice.
+
+TrainBud is an independent open-source project. It is not affiliated with, endorsed by or sponsored by any device or platform vendor.
 
 Setup guide and source: https://github.com/Zsadigzade/trainbud
 
@@ -98,7 +84,7 @@ https://github.com/Zsadigzade/trainbud/blob/main/docs/PRIVACY-POLICY.md
 ## Screenshots
 
 `ciq/store/screenshots/store/*.png` — five 390×390 captures of the fr70 display, in
-listing order: **Today, Week, Recovery, Overview, Ask**. Today, Week and Recovery lead
+listing order: **Today, Week, Recovery, You vs usual, Ask**. Today, Week and Recovery lead
 because they are the three screens Garmin Connect cannot draw.
 
 Regenerate them with two commands:
@@ -306,7 +292,7 @@ monkeyc -f monkey.jungle -o bin/TrainBud.iq -y developer_key.der -e -r -w
 
 ## Supported devices
 
-See `ciq/manifest.xml` — 38 products. Covers Forerunner (70, 570, 55, 265s, 745, 955,
+See `ciq/manifest.xml` — 36 products. Covers Forerunner (70, 570, 55, 265s, 745, 955,
 965, 970), fenix 7/8/E, epix 2 and Pro, Venu 2/3, vivoactive 5/6, MARQ 2 and Instinct 3.
 
 > Forerunner 645 and 645 Music were removed in 1.2.0. They cannot meet the manifest's

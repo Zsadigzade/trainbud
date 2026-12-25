@@ -2,6 +2,86 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.10.0] — server 0.10.0 · watch 3.0.0 — 2026-12-25
+
+**Back up your data folder (`.trainbud/` by default) before the first start.** It rewrites old
+weight rows, and there is no way back without the copy. Watch 3.0.0 is a store update; the new
+watch screens need server 0.10.0.
+
+### When you upgrade
+
+- **Old weights are repaired at the first start.** Earlier builds stored grams as kilograms.
+  Where the raw archive still has the weigh-in, weight, muscle mass and body fat are taken from
+  it again; other rows are divided by 1000. A day whose archived answer is empty keeps its
+  values and is asked again on the next run.
+- **The cache starts empty, and `history.db` gets new columns and tables.** Days that were read
+  before they had finished are read again, so the first start and the first run are slower.
+- **No setting is added, removed or renamed**, in `.env`, in your profile or on the watch.
+- **A watch token now opens only the watch functions.** Before, it also opened the dashboard and
+  `/mcp`. A watch paired before 0.5.2 holds the API key itself and is not limited by this:
+  pair it again, then run `trainbud rotate api-key`.
+- **Older watch apps keep working.** They get the same `/api/watch` answer as before; the new
+  fields go only to 3.0.0 and later.
+- **Watch 3.0.0 on an older server** shows its numbers and text without the usual band, the dots
+  or the week bars.
+
+### Security
+
+- **Watch tokens are limited to watch routes**, and every day range is capped at 365, including
+  `trainbud backfill --days`.
+
+### Added — your usual, on the wrist
+
+- **Today, Recovery, Sleep and Stress draw your usual on the rim of the watch**: a band at 12
+  o'clock, small dots for the six days before, a large dot for today. Left is lower, right is
+  higher. It needs 14 measured days out of the last 28.
+- **Today shows a finding as a number** (label, value, one line), with the rim of that metric.
+  With nothing found it says "All normal"; with too little history, "Learning your usual".
+- **Overview is now "You vs usual"**: Recovery, Sleep, Resting HR and Stress, each with a strip.
+- **Week draws seven bars**, one per day, with total time, sessions and load change.
+- **Ask opens as a cover** with the first question, then shows one question per page. UP and
+  DOWN on the cover move to the next card.
+- **The glance draws a short strip** of today against your usual, where it has one.
+- **Every screen was redrawn**, including setup, pairing, waiting and error screens. An error
+  now says what to do.
+- **Removed from the watch:** maximum heart rate on Recovery, VO2 max on the overview (it stays
+  on Activity), and the usual-night and regularity line on Sleep.
+
+### Added — a new dashboard
+
+- **Today, Ask, Watch and Settings** instead of one long page.
+- **Today starts with one sentence about the most serious finding**, then the others, and "Why
+  you see this" with the rule behind each.
+- **Six metrics on one scale** (Recovery, Sleep, Resting HR, HRV, Stress, Training load): a dot
+  left or right of your usual. Open one for its last 30 days, with gaps left as gaps.
+- **Watch** holds the server address, the reachability check and the order of the cards.
+- **Settings are folded**, and each line says its present state. "Thresholds" is now "Green,
+  amber and red"; "Detector rules" is now "Warnings", counted in "steps" instead of
+  "deviations".
+- **A page left open reloads itself** when you come back after 10 minutes, unless you have
+  started to edit something.
+- **The Ask page (`/voice`) has the same header and colours**, with the watch's rim around the
+  talk button.
+
+### Fixed
+
+- **Weight and muscle mass are in kg**, not grams.
+- **A failed request no longer replaces a good day.** A maintenance page answered with 200 is a
+  failure now, not an empty day.
+- **An expired session is renewed** when sleep, heart rate, stress, weight or VO2 max find it
+  refused.
+- **An empty answer replaces the day**, so a weigh-in you delete in your account disappears here
+  too when that day is read again.
+- **Two weigh-ins on one day keep body fat and muscle mass** from the entry that has them. A
+  weigh-in or an activity dated outside the requested days is no longer stored under them.
+- **A late answer to an older request no longer replaces a newer one**, and a cached answer from
+  yesterday is not served after midnight.
+- **A race added in the dashboard counts down to its date**, not to the day it was typed in, also
+  for races already stored. A race now needs a date.
+- **A training summary of N days covers N dates**, not N+1.
+- **A day is written in one transaction**, so a crash cannot leave it half stored.
+- For contributors: the test suite can no longer reach the network or a real database.
+
 ## [0.9.0] — server 0.9.0 · watch 2.1.0 — 2026-09-18
 
 **The watch app is unchanged at 2.1.0.** Everything here is server-side, which means

@@ -37,7 +37,7 @@ Open **Garmin Connect Mobile** → your device → **Connect IQ** → **TrainBud
 Sync the watch. On first open the widget shows a pairing code — approve it in the
 dashboard to complete setup. No manual API key entry required.
 
-Until a URL is set the widget shows a **Setup required** screen pointing at the
+Until a URL is set the widget shows a **Connect your server** screen pointing at the
 setup guide. That is deliberate.
 
 > **The store build ships no default Server URL, and must not.** It carried one
@@ -95,14 +95,15 @@ connectiq
    tap or swipe left/right. On a button watch — fr55, fr745 and the three
    Instinct 3 variants — **UP** and **DOWN** page through them and **START**
    selects. On-screen hints name whichever applies to your device.
+   - **Today** — what is different from your usual
    - **Week** — a bar per day, total time, sessions and load
    - **You vs usual** — recovery, sleep, resting HR and stress, each on its usual range
    - **Recovery** — score on your usual range, a word, the difference, resting HR
    - **Sleep** — hours on your usual range, the score, what moved
    - **Activity** — name, distance or duration, average HR, with VO2 max and trend
    - **Stress** — average on your usual range, and a word
-   - **AI Insight** — the day's one-line tip
-   - **Ask AI** — preset questions, answer paged on screen
+   - **Insight** — the day's one-line tip
+   - **Ask** — the first question, then one per page; the answer is paged on screen
 
 Page dots at the bottom show your position in the carousel.
 
@@ -181,16 +182,16 @@ at `doc/Toybox/Communications.html`.
 
 | On the watch | What it means | Fix |
 |--------------|---------------|-----|
-| **Setup required** | No Server URL is set | Enter it in Connect IQ app settings and sync |
+| **Connect your server** | No Server URL is set | Enter it in Connect IQ app settings and sync |
 | **Not a TrainBud server** | Something answered and it was not us: a stopped tunnel, a captive portal, the wrong address | Check the URL shown under the message |
-| **Cannot reach server** + `-104` | No phone connection | Reconnect the watch to the phone |
-| **Cannot reach server** + `-1001`, URL shown as `http://` | Connect IQ requires HTTPS | Use an `https://` URL; plain HTTP is refused even on loopback |
-| **Cannot reach server** + `-1001`, URL already `https://` | The certificate was refused | Use a publicly trusted certificate; self-signed is rejected, in the simulator too |
-| **Server refused pairing** + `429` | Rate limited | Wait a minute and retry |
+| **No phone** + `-104` | No phone connection | Reconnect the watch to the phone |
+| **No server** + `-1001`, URL shown as `http://` | Connect IQ requires HTTPS | Use an `https://` URL; plain HTTP is refused even on loopback |
+| **No server** + `-1001`, URL already `https://` | The certificate was refused | Use a publicly trusted certificate; self-signed is rejected, in the simulator too |
+| **Too many tries** + `429` | Rate limited | Wait a minute and retry |
 | `-200` | The request was refused **on the device** before it was sent, for an invalid header | Content-Type must be a `Communications.REQUEST_CONTENT_TYPE_*` constant; never send `Accept`; never send an empty `:headers => {}` |
 | `-400` | The response body was not the JSON that was asked for | Usually an HTML error or interstitial page; check what the URL actually serves |
-| "Could not reach TrainBud" | Paired, but the summary fetch failed | Ensure `trainbud serve` and the tunnel are running |
-| Stale data | Serving cache | Re-open the widget; cached data shows a yellow "Updated Xm ago" banner |
+| **No server** on a paired watch | The summary fetch failed | Ensure `trainbud serve` and the tunnel are running |
+| Stale data | Serving cache | Re-open the widget; the card title says how old the data is, for example "Sleep, 3h ago" |
 
 ## Connect IQ Store
 

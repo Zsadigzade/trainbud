@@ -13,7 +13,7 @@ Guide the user through one-time setup. TrainBud is an unofficial MCP server for 
 
 ## Prerequisites (tell user if missing)
 
-- Node.js 20+
+- Node.js 22.12+
 - Garmin Connect account with synced device data
 - **MFA disabled** on Garmin Connect (library limitation)
 
@@ -39,7 +39,7 @@ Guide the user through one-time setup. TrainBud is an unofficial MCP server for 
    ```
    The wizard saves `.env`, authenticates, and offers to patch Cursor / Claude Desktop MCP config.
 
-3. **Verify** all 9 tools against live Garmin data:
+3. **Verify** the tools against live Garmin data:
    ```bash
    trainbud check
    ```

@@ -113,26 +113,26 @@ After setup, restart your MCP client and try `/trainbud` with *"What did I do to
 pairing flow is: you are standing next to the watch holding a phone when you approve a
 code.
 
-It shows what stands out today against your own baselines, this week against last week,
-and resting heart rate and sleep plotted against your own 30-day median — all read from
-the local history store, so it paints instantly and works even when your Connect session
-has expired. **A break in a line is a day with no measurement, not a zero.**
+It has four pages. **Today** shows what stands out against your own baselines, six metrics
+(recovery, sleep, resting heart rate, HRV, stress, training load) as a dot left or right of
+your usual, the last 30 days of each when you open it (training load has no history), the
+last seven days against the seven before, and your notes. It is read from the local history
+store, so it works even when your Connect session has expired. **A break in a line is a day
+with no measurement, not a zero.** **Ask** is the voice page, **Watch** holds the server
+address, the reachability check and the cards, and **Settings** is where you tell TrainBud
+who it is talking to:
 
-It is also where you tell TrainBud who it is talking to:
-
-| Setting | What it changes |
+| Where | What it changes |
 |---|---|
-| Name, units, primary sport, weekly goal | Every renderer, and what the AI is told about you |
-| Thresholds | Where green becomes amber and amber becomes red — on the watch too |
-| Watch cards | Which cards appear on the wrist and in what order, live on the next sync |
-| AI model, tone, answer length | How the Ask card and the daily insight sound |
-| Your own Ask questions | Up to five, 32 characters each. They lead the watch's Ask menu; the rest of the slots stay generated from what fired |
-| Monthly spending cap | Optional. Refuses an Ask past the cap instead of spending past it |
-| Privacy | Local feature counters, on by default, with a delete button |
+| Settings → You | Name, units, primary sport, weekly goal: every renderer, and what the AI is told about you |
+| Settings → Green, amber and red | Where green becomes amber and amber becomes red — on the watch too |
+| Watch → Cards on the watch | Which cards appear on the wrist and in what order, live on the next sync |
+| Settings → AI answers | Key, model, tone, length, up to five of your own questions (32 characters each, they lead the watch's Ask list), and an optional monthly limit |
+| Settings → Privacy | Local feature counters, on by default, with a delete button |
 
 **Usage.** TrainBud runs on your own AI provider key, so every question and every daily
-insight is charged to you. The dashboard shows the tokens and cost per call, the month to
-date, and a 30-day chart. A model this build has no published price for is recorded with
+insight is charged to you. Settings → AI cost shows the month to date, your limit and a
+30-day chart. A model this build has no published price for is recorded with
 its cost left *unknown* rather than as zero — a call priced at zero would make a cap that
 can never trip.
 
@@ -155,14 +155,15 @@ View recovery, sleep, activity, stress, and VO2 max on your Garmin watch via a C
 4. Open the widget on your watch — it shows a pairing code. Approve it in the dashboard (`/dashboard?token=YOUR_API_KEY`) to complete setup. The dashboard swaps that token for a session cookie and drops it from the URL, so the address bar is safe to screenshot afterwards.
 
 The glance shows recovery and sleep, or the top finding in a few characters ("RHR +4 bpm"),
-from the last cached summary, so it renders without waiting on the network; once that is more
-than two hours old it says so. Open it and tap or swipe to cycle through the cards you left
-switched on in the dashboard. The watch calls `GET /api/watch` — a compact JSON summary, not
+with a short strip of today against your usual, from the last cached summary, so it renders
+without waiting on the network; once that is more than two hours old it says so. Open it and
+move through the cards you left switched on in the dashboard: tap or swipe, or UP and DOWN. The watch calls `GET /api/watch` — a compact JSON summary, not
 the full MCP protocol.
 
-A 3.0.0 watch also gets **your usual**: for recovery, sleep, stress, resting HR, HRV and training
-load, where today and the six days before sit against your own median of the 28 days before (at
-least 14 of them). Older watches get the same answer as before.
+A 3.0.0 watch with a 0.10.0 server draws **your usual** on the rim of the screen: a band at 12
+o'clock for your own range over the last 28 days (at least 14 of them), small dots for the six
+days before and a large one for today. Training load has today's dot only. Older watches get the
+same answer as before.
 
 On the Today card, **START (or tap) opens a finding to the rule it fired on** — "Each of the
 last 3 days was at least 3 bpm and 2 deviations above your 28-day median of 48 bpm" — and from
@@ -172,8 +173,8 @@ last night against your own nights ("Deep 40m (1h24m)"). On the Forerunner 55, w
 
 ## Detector rules
 
-Every finding fires on a rule you can see and move. The dashboard's **Detector rules**
-section holds the bars — resting HR days/bpm/deviations, sleep-debt hours, HRV drop, the
+Every finding fires on a rule you can see and move. **Settings → Warnings** in the dashboard
+holds the bars — resting HR days/bpm/steps, sleep-debt hours, HRV drop, the
 training-load ratios, and "several signals together" (resting HR up, HRV down and sleep
 stress up at once) — bounded so no setting makes every day, or no day, a finding. Every
 surface shows the rule a finding fired on, with the numbers that were in force.
@@ -208,7 +209,7 @@ tunnel come back by themselves after a reboot:
 That registers a scheduled task for the server and a watchdog that checks both halves every
 five minutes — because **a tunnel that answers is not a server that answers**: a tunnel with
 nothing behind it serves its own error page under a 200, so the link looks alive while the
-watch reports `HTTP -400`. systemd, launchd and Docker Compose recipes are in the guide.
+watch reports "Not a TrainBud server", error -400. systemd, launchd and Docker Compose recipes are in the guide.
 
 Full detail, including Cloudflare named tunnels: [docs/ALWAYS-ON.md](./docs/ALWAYS-ON.md)
 
@@ -333,8 +334,8 @@ repo root, or call the built entry point directly with `node dist/index.js docto
 - The dashboard takes the key once, on `/dashboard?token=…`, then trades it for an
   `HttpOnly` session cookie and redirects to a clean URL — so the key does not sit in
   your address bar, your history, or a screenshot
-- **A paired watch holds a token scoped to that watch**, minted at pairing and stored
-  on the server as a SHA-256 hash. `trainbud devices` lists them, `trainbud devices
+- **A paired watch holds a token scoped to that watch**, which opens the watch routes only,
+  minted at pairing and stored on the server as a SHA-256 hash. `trainbud devices` lists them, `trainbud devices
   revoke <id>` takes one away — without logging out the dashboard, `/mcp`, or your
   other watches. A watch paired before 0.5.2 holds the API key itself; re-pair it to
   swap that for a scoped token
@@ -361,7 +362,7 @@ repo root, or call the built entry point directly with `node dist/index.js docto
 | Stale data | Run `trainbud cache clear` |
 | Rate limited | Wait 60 seconds; cached responses are used when available |
 | Watch shows "Not a TrainBud server" or error -400 | Your public URL is answering with something that is not TrainBud's JSON — usually a tunnel that is down. Run `trainbud doctor`; it says exactly what came back |
-| Watch shows "Watch not authorised" | The API key changed since the watch paired. Pair it again from the dashboard |
+| Watch shows "Not paired" | The server no longer accepts this watch's token or key. Pair it again |
 | Watch shows "AI not set up" | AI is bring-your-own-key. Paste an Anthropic key into the dashboard |
 | No sleep/HR data | Ensure your Garmin device has synced to Garmin Connect |
 | Server won't start | Check that `GARMIN_EMAIL` and `GARMIN_PASSWORD` are set in `.env` |

@@ -13,7 +13,7 @@ Guide one-time setup. TrainBud is unofficial — not affiliated with Garmin Ltd.
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 22.12+
 - Garmin Connect account with synced device data
 - **MFA disabled** on Garmin Connect
 

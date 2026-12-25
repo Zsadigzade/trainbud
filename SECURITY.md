@@ -51,7 +51,7 @@ backported, because the install path is `npx trainbud@latest`.
 
 | Version | Supported |
 | --- | --- |
-| 0.7.x | ✅ |
+| 0.10.x | ✅ |
 | < 0.7 | ❌ — Node 20 could not install these without a C++ toolchain in the first place |
 
 ## Credentials, if you find one exposed
