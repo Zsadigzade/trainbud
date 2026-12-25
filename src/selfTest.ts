@@ -290,7 +290,7 @@ export async function runSelfTest(
     detail: aiReady
       ? "An Anthropic key is configured, so the Ask card and the daily insight can run."
       : "No Anthropic key. AI is bring-your-own-key, so the Ask card and the daily insight cannot run.",
-    fix: aiReady ? undefined : "Paste a key into the AI section of this dashboard.",
+    fix: aiReady ? undefined : "Paste a key into the dashboard: Settings, under AI answers.",
   });
 
   // The detectors' own coverage figure, not a row count: it is the number the
@@ -313,7 +313,7 @@ export async function runSelfTest(
       ok: true,
       warning: true,
       detail: `${pending} pairing code(s) waiting for approval.`,
-      fix: "Approve the code shown on your watch in the Pairing section.",
+      fix: "Approve the code shown on your watch at the top of the dashboard's Today page.",
     });
   }
 

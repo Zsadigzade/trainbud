@@ -209,4 +209,13 @@ describe("the scale", () => {
     assert.equal(scale["sleep"]?.positions, null);
     assert.equal(scale["sleep"]?.learning, "5 of 14 days");
   });
+
+  it("counts toward the three weeks the load needs, instead of calling it not measured", () => {
+    const scale = rows((kind, back) => (back > 5 ? null : (usual[kind] ?? null)));
+    assert.equal(scale["load"]?.value, null);
+    assert.equal(scale["load"]?.learning, "6 of 21 days");
+    const full = rows((kind, back) => (back > 20 ? null : (usual[kind] ?? null)));
+    assert.equal(full["load"]?.learning, null);
+    assert.equal(rows(() => null)["load"]?.learning, null);
+  });
 });

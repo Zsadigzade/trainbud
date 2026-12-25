@@ -312,7 +312,15 @@ export function buildScale(source: DetectorInput, profile: TrainBudProfile): Sca
     const detail = latest ? usualDetails(asOf(input, latest.date))[key] : null;
     return scaleRow(key, detail, series[key], profile, today);
   });
-  return [...rows, scaleRow("load", usualDetails(input).load, null, profile, today)];
+  return [...rows, loadRow(input, profile, today)];
+}
+
+/** The load compares four weeks, so with under three the row counts them instead of saying "not measured". */
+function loadRow(input: DetectorInput, profile: TrainBudProfile, today: DateTime): ScaleRow {
+  const row = scaleRow("load", usualDetails(input).load, null, profile, today);
+  // shortcut: repeats CHRONIC_DAYS and MIN_CHRONIC_COVERAGE_DAYS of detect/detectors.ts; a test pins them.
+  const days = input.series("resting_hr", 28).length;
+  return row.value === null && days > 0 && days < 21 ? { ...row, learning: `${days} of 21 days` } : row;
 }
 
 export function coverageText(

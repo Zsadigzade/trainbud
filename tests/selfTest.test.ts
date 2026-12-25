@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { checkState, probePublicUrl } from "../src/selfTest.js";
+import { checkState, probePublicUrl, runSelfTest } from "../src/selfTest.js";
 
 // The reported bug, as a test.
 //
@@ -224,5 +224,14 @@ describe("which state a check is drawn in", () => {
       { name: "b", ok: true, detail: "" },
     ];
     assert.equal(checks.every((check) => check.ok), true);
+  });
+});
+
+describe("where the fixes send the reader", () => {
+  it("names places the dashboard has", async () => {
+    const offline = (() => Promise.reject(new Error("offline"))) as typeof fetch;
+    const fixes = (await runSelfTest(offline)).checks.map((check) => check.fix ?? "").join(" ");
+    assert.doesNotMatch(fixes, /(AI|Pairing) section/);
+    assert.match(fixes, /Settings, under AI answers/);
   });
 });

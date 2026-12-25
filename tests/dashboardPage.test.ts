@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { renderDashboard, renderPairError, renderPairSuccess } from "../src/dashboard.js";
-import { noteLine, remaining } from "../src/dashboardToday.js";
+import { noteLine, remaining, renderToday } from "../src/dashboardToday.js";
+import { getDashboardData } from "../src/dashboardData.js";
 import { renderVoicePage } from "../src/voicePage.js";
 
 const html = renderDashboard("https://a.example", "n0nce");
@@ -66,6 +67,17 @@ describe("the small pages and lines", () => {
     });
     assert.equal(noteLine({ ...entry, kind: "race", mutes: ["*"] }).title, "Race: exam week, 14 Sep");
     assert.equal(noteLine({ ...entry, mutes: [] }).mutes, "");
+  });
+});
+
+describe("the last seven days", () => {
+  it("draws no empty bars and table before there is any history", () => {
+    const data = getDashboardData();
+    const days = data.week.days.map((entry) => ({ ...entry, minutes: 0 }));
+    const page = (history: number) =>
+      renderToday({ ...data, coverage: { ...data.coverage, days: history }, week: { ...data.week, days } });
+    assert.doesNotMatch(page(0), /7 days before|class="bars"/);
+    assert.match(page(3), /7 days before/);
   });
 });
 

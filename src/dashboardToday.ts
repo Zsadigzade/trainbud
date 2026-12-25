@@ -129,15 +129,18 @@ function metric(row: ScaleRow, sleepMoved: string[]): string {
         ? ""
         : `<span class="m-value">${escapeHtml(row.value)}${row.unit ? ` <small>${escapeHtml(row.unit)}</small>` : ""}</span>`
     }<span class="m-note">${escapeHtml(note)}</span></span>
-    ${strip(row.positions, row.state, placeWords(row.positions), row.value === null ? "not measured" : (row.learning ?? "not measured"))}</summary>
+    ${strip(row.positions, row.state, placeWords(row.positions), row.learning ?? "not measured")}</summary>
     <div class="m-more">${opened(row, sleepMoved)}</div></details>`;
 }
 
 function week(data: DashboardData): string {
   const { sentence, days, rows, forecast, sleepDebt } = data.week;
   const quiet = (text: string | null) => (text ? `<p class="quiet gap">${escapeHtml(text)}</p>` : "");
-  return `<h2>Last 7 days</h2>
-    <p>${escapeHtml(sentence)}</p>
+  const head = `<h2>Last 7 days</h2>
+    <p>${escapeHtml(sentence)}</p>`;
+  // With nothing stored yet, seven empty bars and a table of "no data" say nothing.
+  if (!data.coverage.days && days.every((d) => !d.minutes)) return `${head}${quiet(data.race)}`;
+  return `${head}
     ${weekBars(days)}
     <table><thead><tr><td></td><th scope="col">Last 7 days</th><th scope="col">7 days before</th></tr></thead><tbody>${rows
       .map(
