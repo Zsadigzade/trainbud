@@ -80,41 +80,21 @@ class TrainBudDelegate extends WatchUi.BehaviorDelegate {
 
         // Ask AI card
         if (cardId.equals(Cards.ASK_AI)) {
-            // The card draws "AI not set up" when the server has no key, and
-            // pressing it still submitted a prompt: a request that can only come
-            // back as an error, against a screen that is not offering anything.
-            // Nothing visible happened, so the user pressed it again.
-            if (!app.isAiConfigured() || app.isBudgetExceeded()) {
-                app.nextCard();
-                WatchUi.requestUpdate();
-                return;
-            }
+            // Without a key or budget there is nothing to press: UP/DOWN moves on.
+            if (!app.isAiConfigured() || app.isBudgetExceeded()) { return; }
 
             var promptStatus = app.getPromptStatus();
-
             if (promptStatus.equals("idle")) {
-                // Submit selected prompt
+                app.startChoosing();
+            } else if (promptStatus.equals("choose") || promptStatus.equals("error")) {
                 app.submitSelectedPrompt();
-                return;
-            }
-
-            if (promptStatus.equals("error")) {
-                app.clearPrompt();
-                WatchUi.requestUpdate();
-                return;
-            }
-
-            // Navigate through result pages
-            if (promptStatus.equals("done")) {
+            } else if (promptStatus.equals("done")) {
                 app.nextPromptPage();
-                WatchUi.requestUpdate();
-                return;
             }
-
+            WatchUi.requestUpdate();
             return;
         }
 
-        // Today card — open a finding, then confirm, then mute.
         if (cardId.equals(Cards.TODAY) && (status.equals("ready") || status.equals("stale"))
                 && selectOnToday(app)) {
             return;
@@ -217,40 +197,10 @@ class TrainBudDelegate extends WatchUi.BehaviorDelegate {
         if (stepToday(app, forward)) { return true; }
 
         if (app.currentCardId().equals(Cards.ASK_AI)) {
-            // With no key the card shows one message and no menu, so paging
-            // through invisible prompt entries left the user pressing DOWN
-            // against a screen that never changed. Treat it as an ordinary card.
-            // Same for a spent budget: the card shows one message and no menu,
-            // so paging through invisible prompt entries would leave the user
-            // pressing DOWN against a screen that never changes.
-            if (!app.isAiConfigured() || app.isBudgetExceeded()) {
-                if (forward) { app.nextCard(); } else { app.prevCard(); }
-                WatchUi.requestUpdate();
-                return true;
-            }
-
             var promptStatus = app.getPromptStatus();
 
-            if (promptStatus.equals("idle")) {
-                // Past the last prompt, leave the card forwards.
-                //
-                // The menu used to wrap, and going back from the first item
-                // left the card while going forward from the last did not, so
-                // the carousel dead-ended here: Ask is card 1, and the six
-                // metric cards after it could only be reached by paging
-                // backwards from Today. Leaving at both ends makes the loop
-                // traversable in either direction.
-                if (forward) {
-                    if (app.getAskMenuIndex() < app.getPromptCount() - 1) {
-                        app.nextAskMenuItem();
-                    } else {
-                        app.nextCard();
-                    }
-                } else if (app.getAskMenuIndex() > 0) {
-                    app.prevAskMenuItem();
-                } else {
-                    app.prevCard();
-                }
+            if (promptStatus.equals("choose")) {
+                if (forward) { app.nextAskMenuItem(); } else { app.prevAskMenuItem(); }
                 WatchUi.requestUpdate();
                 return true;
             }
@@ -267,7 +217,8 @@ class TrainBudDelegate extends WatchUi.BehaviorDelegate {
                 return true;
             }
 
-            return true;
+            // The cover pages like any card; thinking and failures hold still.
+            if (!promptStatus.equals("idle")) { return true; }
         }
 
         var status = app.getStatus();
@@ -293,92 +244,10 @@ class TrainBudDelegate extends WatchUi.BehaviorDelegate {
     // Swipe
     // -------------------------------------------------------------------------
 
+    // Left and up go forward. Returning true keeps the behaviour from firing twice.
     function onSwipe(swipeEvent as WatchUi.SwipeEvent) as Boolean {
-        var app       = Application.getApp() as TrainBudApp;
         var direction = swipeEvent.getDirection();
-
-        if (ScreenTour.isActive()) {
-            ScreenTour.step(app,
-                direction == WatchUi.SWIPE_LEFT || direction == WatchUi.SWIPE_UP);
-            WatchUi.requestUpdate();
-            return true;
-        }
-
-        if (stepToday(app, direction == WatchUi.SWIPE_LEFT || direction == WatchUi.SWIPE_UP)) {
-            return true;
-        }
-
-        var cardId = app.currentCardId();
-        var promptStatus = app.getPromptStatus();
-
-        // Ask AI card
-        if (cardId.equals(Cards.ASK_AI)) {
-            if (!app.isAiConfigured() || app.isBudgetExceeded()) {
-                if (direction == WatchUi.SWIPE_LEFT || direction == WatchUi.SWIPE_UP) {
-                    app.nextCard();
-                } else if (direction == WatchUi.SWIPE_RIGHT || direction == WatchUi.SWIPE_DOWN) {
-                    app.prevCard();
-                }
-                WatchUi.requestUpdate();
-                return true;
-            }
-
-            if (promptStatus.equals("idle")) {
-                // Swipe up/down or left/right moves through the prompts, and
-                // off the card at either end -- see the note in step().
-                if (direction == WatchUi.SWIPE_UP || direction == WatchUi.SWIPE_LEFT) {
-                    if (app.getAskMenuIndex() < app.getPromptCount() - 1) {
-                        app.nextAskMenuItem();
-                    } else {
-                        app.nextCard();
-                    }
-                    WatchUi.requestUpdate();
-                } else if (direction == WatchUi.SWIPE_DOWN || direction == WatchUi.SWIPE_RIGHT) {
-                    if (app.getAskMenuIndex() > 0) {
-                        app.prevAskMenuItem();
-                        WatchUi.requestUpdate();
-                    } else {
-                        // Swipe right from first item → leave Ask AI card
-                        app.prevCard();
-                        WatchUi.requestUpdate();
-                    }
-                }
-                return true;
-            }
-
-            if (promptStatus.equals("done")) {
-                if (direction == WatchUi.SWIPE_LEFT) {
-                    app.nextPromptPage();
-                    WatchUi.requestUpdate();
-                } else if (direction == WatchUi.SWIPE_RIGHT) {
-                    if (app.getPromptPageIndex() > 0) {
-                        app.prevPromptPage();
-                        WatchUi.requestUpdate();
-                    } else {
-                        app.clearPrompt();
-                        WatchUi.requestUpdate();
-                    }
-                }
-                return true;
-            }
-
-            return true;
-        }
-
-        // Normal card navigation
-        var status = app.getStatus();
-        if (status.equals("ready") || status.equals("stale")) {
-            if (direction == WatchUi.SWIPE_LEFT) {
-                app.nextCard();
-                WatchUi.requestUpdate();
-            } else if (direction == WatchUi.SWIPE_RIGHT) {
-                app.prevCard();
-                WatchUi.requestUpdate();
-            }
-        } else if (status.equals("error") || status.equals("config")) {
-            app.fetchSummary();
-        }
-
+        step(direction == WatchUi.SWIPE_LEFT || direction == WatchUi.SWIPE_UP);
         return true;
     }
 }

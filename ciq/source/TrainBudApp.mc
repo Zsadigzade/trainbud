@@ -17,7 +17,6 @@ class TrainBudApp extends Application.AppBase {
 
     // Storage keys
     const STORAGE_SUMMARY_KEY    = "summary";
-    const STORAGE_UPDATED_AT_KEY = "updated_at";
     const STORAGE_CACHED_AT_KEY  = "cached_at";
     const STORAGE_API_KEY        = "api_key";
     const STORAGE_SERVER_URL     = "server_url";
@@ -39,8 +38,8 @@ class TrainBudApp extends Application.AppBase {
     // has at least 128 KB.
     const LITE_MEMORY_BYTES = 100000;
     const PAIR_POLL_MS      = 5000;
-    const PROMPT_POLL_MS    = 3000;
-    const PROMPT_TIMEOUT_MS = 30000;
+    const PROMPT_POLL_S     = 3;
+    const PROMPT_LIMIT_S    = 30;
 
     // Preset prompts (must match AskPrompt* strings)
     const PROMPT_COUNT = 5;
@@ -48,7 +47,7 @@ class TrainBudApp extends Application.AppBase {
     // Stamped into pairing telemetry so the server log names the exact binary
     // that is running. Guessing which build the simulator had loaded wasted
     // several cycles.
-    const BUILD_ID = "2.1.0";
+    const BUILD_ID = "3.0.0";
 
     // Console tracing. The simulator's CIQ_LOG.YML records crashes only, but
     // System.println goes to the monkeydo console, which nobody had been
@@ -71,7 +70,6 @@ class TrainBudApp extends Application.AppBase {
     private var _summary    as Dictionary or Null = null;
     private var _status     as String = "idle";
     private var _cardIndex  as Number = 0;
-    private var _updatedAt  as String or Null = null;
     private var _cachedAt   as Number or Null = null;
 
     // Pairing state
@@ -92,7 +90,6 @@ class TrainBudApp extends Application.AppBase {
     // an unexpected body means something answered that is not our server — a
     // proxy, a captive portal, or an error page — and the only way to identify
     // it from the wrist is to show what actually came back.
-    private var _pairErrorBody as String or Null = null;
 
     // Poll telemetry, surfaced on the pairing screen so a silently failing poll
     // is visible rather than looking like "not approved yet".
@@ -116,7 +113,6 @@ class TrainBudApp extends Application.AppBase {
     private var _promptResult     as String or Null = null;
     private var _promptStatus     as String = "idle";
     private var _promptTimer      as Timer.Timer or Null = null;
-    private var _promptTimeoutTimer as Timer.Timer or Null = null;
     private var _promptPageIndex  as Number = 0;
     private var _promptPageCount  as Number = 0;
 
@@ -192,10 +188,8 @@ class TrainBudApp extends Application.AppBase {
     function getSummary() as Dictionary or Null { return _summary; }
     function getStatus()  as String             { return _status; }
     function getCardIndex() as Number           { return _cardIndex; }
-    function getUpdatedAt() as String or Null   { return _updatedAt; }
     function getCachedAt()  as Number or Null   { return _cachedAt; }
     function getCardCount() as Number           { return cardOrder().size(); }
-    function getCardOrder() as Array<String>    { return cardOrder(); }
 
     //
     // The carousel order, built on first use.
@@ -260,7 +254,6 @@ class TrainBudApp extends Application.AppBase {
     }
     function getPromptResult()    as String or Null     { return _promptResult; }
     function getPromptPageIndex() as Number             { return _promptPageIndex; }
-    function getPromptPageCount() as Number             { return _promptPageCount; }
     function getAskMenuIndex()    as Number             { return _askMenuIndex; }
 
     function setStatus(status as String) as Void  { _status = status; }
@@ -326,15 +319,6 @@ class TrainBudApp extends Application.AppBase {
         return (value != null && value instanceof String) ? value as String : null;
     }
 
-    /** "none", "notice" or "warn" -- the worst finding right now. */
-    function getAlertLevel() as String {
-        if (_summary == null) { return "none"; }
-        var alert = (_summary as Dictionary).get("alert");
-        if (alert == null || !(alert instanceof Dictionary)) { return "none"; }
-        var level = (alert as Dictionary).get("level");
-        return (level != null && level instanceof String) ? level as String : "none";
-    }
-
     /** True when the user's own monthly AI cap would refuse an Ask. */
     function isBudgetExceeded() as Boolean {
         if (_summary == null) { return false; }
@@ -343,7 +327,6 @@ class TrainBudApp extends Application.AppBase {
         var flag = (budget as Dictionary).get("exceeded");
         return (flag != null && flag instanceof Boolean) ? flag as Boolean : false;
     }
-    function setUpdatedAt(v as String or Null) as Void { _updatedAt = v; }
     function setCachedAt(v as Number or Null) as Void  { _cachedAt = v; }
 
     function nextCard() as Void {
@@ -414,10 +397,6 @@ class TrainBudApp extends Application.AppBase {
                 return;
             }
         }
-    }
-
-    function setCardIndex(index as Number) as Void {
-        _cardIndex = index < 0 ? 0 : (index % getCardCount());
     }
 
     function setAskMenuIndex(index as Number) as Void {
@@ -505,7 +484,6 @@ class TrainBudApp extends Application.AppBase {
 
     function loadCachedSummary() as Boolean {
         var cached      = Storage.getValue(STORAGE_SUMMARY_KEY);
-        var cachedUpdAt = Storage.getValue(STORAGE_UPDATED_AT_KEY);
         var cachedAt    = Storage.getValue(STORAGE_CACHED_AT_KEY);
 
         if (cached == null || !(cached instanceof Dictionary)) {
@@ -513,7 +491,6 @@ class TrainBudApp extends Application.AppBase {
         }
 
         setSummary(cached as Dictionary);
-        setUpdatedAt(cachedUpdAt != null ? cachedUpdAt as String : null);
         setCachedAt(cachedAt != null ? cachedAt as Number : null);
 
         // A watch updated from 2.0.3 holds the full summary and no glance
@@ -529,7 +506,6 @@ class TrainBudApp extends Application.AppBase {
     }
 
     private function persistSummary(data as Dictionary) as Void {
-        var updatedAt = data.get("updated_at");
         var now = Time.now().value();
         Storage.setValue(STORAGE_SUMMARY_KEY, data);
         Storage.setValue(STORAGE_CACHED_AT_KEY, now);
@@ -537,9 +513,6 @@ class TrainBudApp extends Application.AppBase {
         // The glance reads this small record, never the summary itself -- see
         // GlanceData for the out-of-memory that reading the summary risked.
         GlanceData.write(data, now);
-        if (updatedAt != null) {
-            Storage.setValue(STORAGE_UPDATED_AT_KEY, updatedAt as String);
-        }
     }
 
     private function stopFetchTimer() as Void {
@@ -668,8 +641,6 @@ class TrainBudApp extends Application.AppBase {
             var summary = data as Dictionary;
             setSummary(summary);
             persistSummary(summary);
-            var updatedAt = summary.get("updated_at");
-            setUpdatedAt(updatedAt != null ? updatedAt as String : null);
             _summaryFailClass = Fail.NONE;
             _summaryErrorCode = null;
             setStatus("ready");
@@ -718,7 +689,6 @@ class TrainBudApp extends Application.AppBase {
 
         if (!loadCachedSummary()) {
             setSummary(null);
-            setUpdatedAt(null);
             setStatus("error");
         }
 
@@ -800,13 +770,6 @@ class TrainBudApp extends Application.AppBase {
         _pairErrorCode = responseCode;
         _pairFailClass = Fail.classify(responseCode);
 
-        if (data == null) {
-            _pairErrorBody = "<null body>";
-        } else {
-            var text = data.toString();
-            _pairErrorBody = text.length() > 90 ? text.substring(0, 90) : text;
-        }
-
         setStatus("pairing_error");
         WatchUi.requestUpdate();
     }
@@ -816,11 +779,6 @@ class TrainBudApp extends Application.AppBase {
 
     /** True in a debug build. Gates on-screen diagnostics that mean nothing to
         a user but were worth a day of investigation to whoever is debugging. */
-    function isDebugBuild() as Boolean { return DEBUG_LOG; }
-    function getPairPollCount() as Number          { return _pairPollCount; }
-    function getPairPollAttempts() as Number       { return _pairPollAttempts; }
-    function getPairPollCode()  as Number or Null  { return _pairPollCode; }
-    function getPairErrorBody() as String or Null { return _pairErrorBody; }
 
     private function stopPairTimer() as Void {
         if (_pairTimer != null) {
@@ -911,7 +869,6 @@ class TrainBudApp extends Application.AppBase {
             stopPairTimer();
             _pairErrorCode = null;
             _pairFailClass = Fail.EXPIRED;
-            _pairErrorBody = null;
             setStatus("pairing_error");
             WatchUi.requestUpdate();
             return;
@@ -928,7 +885,6 @@ class TrainBudApp extends Application.AppBase {
             stopPairTimer();
             _pairErrorCode = null;
             _pairFailClass = Fail.EXPIRED;
-            _pairErrorBody = null;
             setStatus("pairing_error");
             WatchUi.requestUpdate();
             return;
@@ -1005,6 +961,12 @@ class TrainBudApp extends Application.AppBase {
         return WatchUi.loadResource(Rez.Strings.AskPrompt5) as String;
     }
 
+    /** From the Ask cover to one question per page. */
+    function startChoosing() as Void {
+        _askMenuIndex = 0;
+        _promptStatus = "choose";
+    }
+
     function submitSelectedPrompt() as Void {
         var serverUrl = getServerUrl();
         var apiKey    = getApiKey();
@@ -1018,6 +980,7 @@ class TrainBudApp extends Application.AppBase {
         _promptErrorCode = null;
         _promptPollFailures = 0;
         _promptStatus   = "submitting";
+        _promptTicks    = 0;
         _promptPageIndex = 0;
         _promptPageCount = 0;
         WatchUi.requestUpdate();
@@ -1074,26 +1037,30 @@ class TrainBudApp extends Application.AppBase {
             _promptTimer.stop();
             _promptTimer = null;
         }
-        if (_promptTimeoutTimer != null) {
-            _promptTimeoutTimer.stop();
-            _promptTimeoutTimer = null;
-        }
     }
 
+    // One timer for the redraw, the poll and the limit: some watches allow only three.
     private function startPromptPolling() as Void {
         stopPromptTimers();
+        _promptTicks = 0;
         _promptTimer = new Timer.Timer();
-        _promptTimer.start(method(:pollPromptStatus), PROMPT_POLL_MS, true);
-        _promptTimeoutTimer = new Timer.Timer();
-        _promptTimeoutTimer.start(method(:onPromptTimeout), PROMPT_TIMEOUT_MS, false);
+        _promptTimer.start(method(:onPromptTick), 1000, true);
+    }
+
+    function onPromptTick() as Void {
+        _promptTicks += 1;
+        if (_promptTicks >= PROMPT_LIMIT_S) {
+            onPromptTimeout();
+            return;
+        }
+        if (_promptTicks % PROMPT_POLL_S == 0) { pollPromptStatus(); }
+        WatchUi.requestUpdate();
     }
 
     function onPromptTimeout() as Void {
         stopPromptTimers();
         if (!_promptStatus.equals("done")) {
-            // A timeout is not a transport failure: the polls may have been
-            // answered perfectly and the job simply be slow. Fail.NONE keeps it
-            // on the AI screen, where the wording belongs.
+            // Fail.NONE: the polls may have been fine and the job merely slow.
             _promptStatus = "error";
             _promptFailClass = Fail.NONE;
             _promptErrorCode = null;

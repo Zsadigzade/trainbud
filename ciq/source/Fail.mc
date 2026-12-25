@@ -83,7 +83,4 @@ module Fail {
     /** True when retrying the identical request could plausibly succeed.
         A 401 will 401 again until the watch is paired afresh, and a host that
         is not TrainBud will not become TrainBud on the second attempt. */
-    function isWorthRetrying(failClass as Number) as Boolean {
-        return failClass == UNREACHABLE || failClass == REFUSED;
-    }
 }
