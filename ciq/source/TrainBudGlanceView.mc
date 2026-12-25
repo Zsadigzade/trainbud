@@ -94,8 +94,9 @@ class TrainBudGlanceView extends WatchUi.GlanceView {
         // was drawn hard against the top.
         var findingText = record == null ? null : record.get("f");
         var lines = null as Array<String> or Null;
-        var dotRadius = 3;
-        var dotGap = 5;
+        // One bit: a red dot comes out black, so no dot and the words get its room.
+        var dotRadius = _sub == null ? 3 : 0;
+        var dotGap = _sub == null ? 5 : 0;
         var bodyH = rowH;
 
         var recText   = record == null ? "--" : textOr(record.get("r"), "--");
@@ -332,8 +333,10 @@ class TrainBudGlanceView extends WatchUi.GlanceView {
         if (sub != null) {
             if (y < sub.y + sub.height) {
                 // The lens has a ring around it that getSubscreen() does not
-                // include; text ending right at sub.x still ran under it.
-                var beside = sub.x - (screenW - width) - INSET_X - 8;
+                // include; text ending right at sub.x still ran under it. The
+                // offset above already guesses a few px short, and a margin of 8
+                // on top of it cut the unit ("RHR +4 b...").
+                var beside = sub.x - (screenW - width) - INSET_X - 2;
                 if (beside < limit) { limit = beside; }
             }
         }

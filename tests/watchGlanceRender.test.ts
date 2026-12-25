@@ -136,4 +136,20 @@ describe("the glance draws what it should", () => {
       "GlanceData is annotated (:glance); its writer would be loaded into the glance's 32 KB for nothing",
     );
   });
+
+  it("draws no severity dot on a one-bit screen, where a red one comes out black", () => {
+    assert.match(
+      functionBody(code("TrainBudGlanceView.mc"), "onUpdate"),
+      /dotRadius = _sub == null \? 3 : 0;\s*var dotGap = _sub == null \? 5 : 0;/,
+      "the invisible dot still takes 11 px, and the Instinct 3 cuts the finding to \"RHR +4...\"",
+    );
+  });
+
+  it("leaves the finding its unit beside the Instinct's round window", () => {
+    // Measured on the Instinct 3: "RHR +4 bpm" is 90 px; a margin of 8 left 85.
+    assert.match(
+      functionBody(code("TrainBudGlanceView.mc"), "rightLimit"),
+      /var beside = sub\.x - \(screenW - width\) - INSET_X - 2;/,
+    );
+  });
 });
