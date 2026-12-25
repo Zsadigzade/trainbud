@@ -205,6 +205,8 @@ module CardScreens {
         var minutes = Ui.at(w, "moving_minutes");
         if (minutes instanceof Number) {
             items.add([duration(minutes), 3, Ui.WHITE, 1]);
+            // Under a round window a race name needs this line.
+            if (Ui.mono) { (items[items.size() - 1] as Array).add(true); }
         }
 
         var parts = null;
@@ -291,15 +293,21 @@ module CardScreens {
         var values = [Ui.at(day, "recovery"), Ui.at(day, "sleep_h"),
             Ui.at(Ui.at(summary, "heart_rate"), "resting"), Ui.at(day, "stress")];
 
-        var bottom = Ui.px(0.81);
-        var under = Ui.max(9, Ui.px(0.05));
-        if (Ui.mono) {
-            bottom = Ui.s - Ui.px(0.13);
-            under = 0;
-        }
+        var bottom = Ui.px(0.84);
+        if (Ui.mono) { bottom = Ui.s - Ui.px(0.13); }
         var row = (bottom - top) / 4;
         var size = Graphics.FONT_MEDIUM as Number;
-        while (size > 0 && Graphics.getFontAscent(size as Graphics.FontDefinition) + under > row) { size -= 1; }
+        var drop = 0;
+        var under = 0;
+        while (true) {
+            // The strip clears the tails of "y" and "p" above it.
+            if (!Ui.mono) {
+                drop = Graphics.getFontDescent(Ui.min(size, Graphics.FONT_TINY) as Graphics.FontDefinition) + Ui.px(0.014);
+                under = drop + Ui.px(0.022);
+            }
+            if (size == 0 || Graphics.getFontAscent(size as Graphics.FontDefinition) + under <= row) { break; }
+            size -= 1;
+        }
         var font = size as Graphics.FontDefinition;
         var small = Ui.min(size, Graphics.FONT_TINY) as Graphics.FontDefinition;
         var ascent = Graphics.getFontAscent(font);
@@ -317,7 +325,7 @@ module CardScreens {
             dc.drawText(Ui.c + half, base - ascent, font, Ui.str(values[i]), Graphics.TEXT_JUSTIFY_RIGHT);
             var u = usual(summary, keys[i]);
             if (u != null && !Ui.mono) {
-                Ui.strip(dc, Ui.c - half, Ui.c + half, base + under * 2 / 3, u, state(app, keys[i]), false);
+                Ui.strip(dc, Ui.c - half, Ui.c + half, base + drop, u, state(app, keys[i]), false);
             }
         }
     }

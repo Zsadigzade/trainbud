@@ -134,7 +134,7 @@ module Ui {
     function rim(dc as Dc, usual as Array or Null, color as Number or Null, bandColor as Number) as Number {
         if (usual == null) { return floor(); }
         if (mono) {
-            var y = s - px(0.16);
+            var y = s - px(0.12);
             strip(dc, px(0.17), s - px(0.17), y, usual, color, true);
             return y - px(0.04);
         }
@@ -165,11 +165,17 @@ module Ui {
     function lineHistory(dc as Dc, usual as Array, m as Number, y as Number, half as Number) as Void {
         for (var i = 1; i < usual.size() - 1; i += 1) {
             var p = usual[i];
-            if (p != null) {
+            if (p == null) { continue; }
+            var x = m + (p * half / 100).toNumber();
+            // One bit: rings on the band read as a chain, so ticks under the line.
+            if (mono) {
+                paint(dc, WHITE);
+                dc.fillRectangle(x - 1, y + 5, 2, 2);
+            } else {
                 dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(m + (p * half / 100).toNumber(), y, 3);
+                dc.fillCircle(x, y, 3);
                 paint(dc, sec);
-                dc.fillCircle(m + (p * half / 100).toNumber(), y, 2);
+                dc.fillCircle(x, y, 2);
             }
         }
     }
@@ -206,7 +212,7 @@ module Ui {
         if (share < 0.0) { share = 0.0; }
         var pen = max(4, px(0.016));
         if (mono) {
-            var y = s - px(0.16);
+            var y = s - px(0.12);
             paint(dc, WHITE);
             dc.fillRectangle(px(0.17), y, s - px(0.34), 1);
             dc.fillRectangle(px(0.17), y - 3, ((s - px(0.34)) * share).toNumber(), 7);
@@ -247,7 +253,7 @@ module Ui {
         }
         if (dc.getTextWidthInPixels(text, font) > width) { font = Graphics.FONT_XTINY; }
         var h = dc.getFontHeight(font);
-        var lines = mono && sub != null ? split(dc, text, font, width, 2)
+        var lines = mono && sub != null ? besideLines(dc, text, font, width)
             : wrap(dc, text, font, y - h / 2, h, 1, 100, 1000, true) as Array;
         paint(dc, color);
         var top = y - lines.size() * h / 2;
@@ -256,6 +262,20 @@ module Ui {
         }
         return mono && sub != null ? underWindow() : y + h / 2;
     }
+
+    // Two even lines: "AI not / set up", not "AI not set / up".
+    (:fullUi)
+    function besideLines(dc as Dc, text as String, font as Graphics.FontDefinition, width as Number) as Array {
+        var lines = split(dc, text, font, width, 2);
+        for (var percent = 85; lines.size() > 1 && percent >= 55; percent -= 10) {
+            var narrow = width * percent / 100;
+            var even = split(dc, text, font, narrow, 2);
+            if (even.size() > 1 && dc.getTextWidthInPixels(even[1] as String, font) <= narrow) { lines = even; }
+        }
+        return lines;
+    }
+
+    (:lowMem) function besideLines(dc as Dc, text as String, font as Graphics.FontDefinition, width as Number) as Array { return []; }
 
     // The bezel of the window covers about 14 px more to each side.
     (:fullUi) function besideWidth() as Number {
@@ -369,7 +389,7 @@ module Ui {
     // Digits sit on the baseline with room above them inside the ascent.
     function heroHeight(font as Graphics.FontDefinition) as Number {
         var a = Graphics.getFontAscent(font);
-        return (font as Number) >= (Graphics.FONT_NUMBER_MILD as Number) ? a * 4 / 5 : a;
+        return (font as Number) >= (Graphics.FONT_NUMBER_MILD as Number) ? a * 3 / 4 : a;
     }
 
     /** Draws when y is not null. Returns the width. */
@@ -409,6 +429,8 @@ module Ui {
      * go, and only then an ellipsis. Returns the y of the first block item.
      */
     function stack(dc as Dc, items as Array, top as Number, bottom as Number) as Number {
+        // Only under a title or the window: at the pole the top is the narrow part.
+        var most = top > s / 6 ? 8 : 2;
         while (true) {
             // No further than the largest font has to go.
             var deepest = 0;
@@ -416,30 +438,56 @@ module Ui {
                 var item = items[i] as Array;
                 if (!(item[0] instanceof Number)) { deepest = max(deepest, item[1]); }
             }
-            for (var k = 0; k <= min(deepest, 6); k += 1) {
-                var got = layout(dc, items, k, top, bottom, false);
-                if (got != null) { return draw(dc, items, got); }
+            for (var k = 0; k <= min(deepest, 9); k += 1) {
+                // Centred, or else from the top, where the lower lines are wider.
+                for (var lean = 2; lean <= most; lean += 6) {
+                    var got = layout(dc, items, k, top, bottom, lean, false);
+                    if (got != null) { return draw(dc, items, evener(dc, items, got, top, bottom)); }
+                }
             }
             var drop = items.size() - 1;
             while (drop >= 0 && (items[drop] as Array).size() < 5) { drop -= 1; }
             if (drop < 0) { break; }
             items = items.slice(0, drop).addAll(items.slice(drop + 1, null));
         }
-        var got = layout(dc, items, 6, top, bottom, true);
+        var got = layout(dc, items, 9, top, bottom, most, true);
         return draw(dc, items, got as Array);
+    }
+
+    // A single word alone on a third line: one size smaller, if that cures it.
+    (:fullUi)
+    function evener(dc as Dc, items as Array, got as Array, top as Number, bottom as Number) as Array {
+        if (!widow(got[2] as Array)) { return got; }
+        var next = layout(dc, items, (got[1] as Number) + 1, top, bottom, 2, false);
+        return next != null && !widow(next[2] as Array) ? next : got;
+    }
+
+    (:lowMem) function evener(dc as Dc, items as Array, got as Array, top as Number, bottom as Number) as Array { return got; }
+
+    (:fullUi)
+    function widow(rows as Array) as Boolean {
+        for (var i = 0; i < rows.size(); i += 1) {
+            var lines = rows[i];
+            if (lines instanceof Array && (lines as Array).size() > 2
+                    && ((lines as Array)[(lines as Array).size() - 1] as String).find(" ") == null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     // Under the big number, so that the words do not hang on its digits.
     function heroGap() as Number { return px(0.035); }
 
-    // The hero number shrinks half as fast as the words around it.
+    // The hero number shrinks a third as fast as the words around it: on the
+    // fr55 one step down is from 63 px of ascent to 29.
     function shrunk(item as Array, k as Number) as Graphics.FontDefinition {
-        return max(0, item[1] - (item[0] instanceof Array ? k / 2 : k)) as Graphics.FontDefinition;
+        return max(0, item[1] - (item[0] instanceof Array ? k / 3 : k)) as Graphics.FontDefinition;
     }
 
     /** [y, k, rows] with rows[i] = lines, font or height of item i. */
     function layout(dc as Dc, items as Array, k as Number, top as Number, bottom as Number,
-            cut as Boolean) as Array or Null {
+            lean as Number, cut as Boolean) as Array or Null {
         var band = bottom - top;
         var gap = px(0.012);
         var limit = 20;
@@ -458,7 +506,7 @@ module Ui {
             var y0 = 0;
             var rows = [];
             for (var pass = 0; pass < 3; pass += 1) {
-                y0 = top + max(0, (band - total) / 2);
+                y0 = top + max(0, (band - total) / lean);
                 var y = y0;
                 rows = [];
                 for (var i = 0; i < items.size(); i += 1) {

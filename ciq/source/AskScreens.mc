@@ -54,8 +54,9 @@ module AskScreens {
         for (var n = flat.find("\n"); n != null; n = flat.find("\n")) {
             flat = flat.substring(0, n) + " " + flat.substring(n + 1, flat.length());
         }
-        var top = Ui.headTop();
-        var bottom = Ui.floor();
+        // Far enough from the poles that the first and last line hold more than a word.
+        var top = Ui.mono ? Ui.headTop() : Ui.px(0.16);
+        var bottom = Ui.mono ? Ui.floor() : Ui.s - top;
         var note = CardScreens.text(Rez.Strings.AiDisclaimer);
 
         var size = Graphics.FONT_MEDIUM as Number;
