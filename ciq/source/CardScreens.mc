@@ -196,7 +196,8 @@ module CardScreens {
         var items = [];
         var days = Ui.at(w, "days_min");
         var letters = Ui.at(w, "day_letters");
-        var barsHeight = Ui.px(Ui.mono ? 0.2 : 0.25);
+        var barsHeight = Ui.px(0.25);
+        if (Ui.mono) { barsHeight = Ui.px(0.2); }
         var bars = days instanceof Array && (days as Array).size() == 7
             && letters instanceof String && (letters as String).length() == 7;
         if (bars) { items.add([barsHeight, 0, 0, 0]); }
@@ -280,7 +281,9 @@ module CardScreens {
 
     function overview(dc as Dc, app as TrainBudApp, summary as Dictionary or Null) as Void {
         // Beside a round window the rows have no room for strips, so no "vs usual".
-        var top = title(dc, app, text(Ui.mono ? Rez.Strings.CardToday : Rez.Strings.CardOverview));
+        var head = Rez.Strings.CardOverview;
+        if (Ui.mono) { head = Rez.Strings.CardToday; }
+        var top = title(dc, app, text(head));
         var day = Ui.at(summary, "daily_overview");
         var keys = ["recovery", "sleep", "resting_hr", "stress"];
         var labels = [Rez.Strings.CardRecovery, Rez.Strings.CardSleep,
@@ -288,9 +291,13 @@ module CardScreens {
         var values = [Ui.at(day, "recovery"), Ui.at(day, "sleep_h"),
             Ui.at(Ui.at(summary, "heart_rate"), "resting"), Ui.at(day, "stress")];
 
-        var bottom = Ui.mono ? Ui.s - Ui.px(0.13) : Ui.px(0.81);
+        var bottom = Ui.px(0.81);
+        var under = Ui.max(9, Ui.px(0.05));
+        if (Ui.mono) {
+            bottom = Ui.s - Ui.px(0.13);
+            under = 0;
+        }
         var row = (bottom - top) / 4;
-        var under = Ui.mono ? 0 : Ui.max(9, Ui.px(0.05));
         var size = Graphics.FONT_MEDIUM as Number;
         while (size > 0 && Graphics.getFontAscent(size as Graphics.FontDefinition) + under > row) { size -= 1; }
         var font = size as Graphics.FontDefinition;
@@ -370,7 +377,11 @@ module CardScreens {
 
         var items = [];
         var name = Ui.at(card, "name");
-        if (name != null) { items.add([name, 2, Ui.WHITE, Ui.mono ? 1 : 2]); }
+        if (name != null) {
+            var item = [name, 2, Ui.WHITE, 2];
+            if (Ui.mono) { item[3] = 1; }
+            items.add(item);
+        }
 
         var minutes = Ui.at(card, "duration_min");
         var distance = Ui.at(card, "distance_display");

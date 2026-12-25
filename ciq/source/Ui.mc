@@ -22,9 +22,13 @@ module Ui {
     var sub = null;                         // that window, only when mono
     (:fullUi) var slide = 1.0;              // today's dot, 0 = still at 12 o'clock
     (:lowMem) const slide = 1.0;
-    var sec as Number = 0x8FA3BD;
-    var track as Number = 0x263048;
-    var band as Number = 0x465C82;
+    (:fullUi) var sec as Number = 0x8FA3BD;
+    (:fullUi) var track as Number = 0x263048;
+    (:fullUi) var band as Number = 0x465C82;
+    // The fr55 has eight colours: text white, track and band blue.
+    (:lowMem) const sec = 0xFFFFFF;
+    (:lowMem) const track = 0x0000FF;
+    (:lowMem) const band = 0x0000FF;
     var s as Number = 0;
     var c as Number = 0;
 
@@ -37,12 +41,7 @@ module Ui {
     }
 
     // What the screen can show: 8 colours (fr55), one bit, 64 colours, AMOLED.
-    (:lowMem)
-    function colours(settings as System.DeviceSettings) as Void {
-        sec = WHITE;
-        track = 0x0000FF;
-        band = 0x0000FF;
-    }
+    (:lowMem) function colours(settings as System.DeviceSettings) as Void {}
 
     (:fullUi)
     function colours(settings as System.DeviceSettings) as Void {
@@ -160,6 +159,21 @@ module Ui {
         }
     }
 
+    (:lowMem) function lineHistory(dc as Dc, usual as Array, m as Number, y as Number, half as Number) as Void {}
+
+    (:fullUi)
+    function lineHistory(dc as Dc, usual as Array, m as Number, y as Number, half as Number) as Void {
+        for (var i = 1; i < usual.size() - 1; i += 1) {
+            var p = usual[i];
+            if (p != null) {
+                dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
+                dc.fillCircle(m + (p * half / 100).toNumber(), y, 3);
+                paint(dc, sec);
+                dc.fillCircle(m + (p * half / 100).toNumber(), y, 2);
+            }
+        }
+    }
+
     /** The same picture as a straight line. */
     function strip(dc as Dc, x0 as Number, x1 as Number, y as Number, usual as Array,
             color as Number or Null, past as Boolean) as Void {
@@ -174,15 +188,7 @@ module Ui {
         } else {
             dc.fillRoundedRectangle(m - half / 3, y - h / 2, half * 2 / 3, h + 1, h / 2);
         }
-        for (var i = 1; past && i < usual.size() - 1; i += 1) {
-            var p = usual[i];
-            if (p != null) {
-                dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
-                dc.fillCircle(m + (p * half / 100).toNumber(), y, 3);
-                paint(dc, sec);
-                dc.fillCircle(m + (p * half / 100).toNumber(), y, 2);
-            }
-        }
+        if (past) { lineHistory(dc, usual, m, y, half); }
         var today = usual[usual.size() - 1];
         if (color != null && usual.size() > 1 && today != null) {
             var x = m + (today * half / 100 * slide).toNumber();
@@ -256,6 +262,8 @@ module Ui {
         var y = sub.y + sub.height * 7 / 10;
         return sub.x - 14 - (c - widthAt(y - 8, y + 8) / 2);
     }
+
+    (:lowMem) function besideWidth() as Number { return 0; }
 
     /** Whether a text fits, on two lines at most, left of the window. */
     (:fullUi) function beside(dc as Dc, text as String) as Boolean {

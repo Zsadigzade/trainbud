@@ -231,12 +231,19 @@ class TrainBudGlanceView extends WatchUi.GlanceView {
     private function drawStrip(dc as Dc, x as Number, y as Number, position as Number, color as Number) as Void {
         var w = rightLimit(dc, y) - x - 6;
         if (w > dc.getWidth() / 2) { w = dc.getWidth() / 2; }
-        var oneBit = _sub != null;
-        dc.setColor(oneBit ? Graphics.COLOR_WHITE : 0x5555AA, Graphics.COLOR_TRANSPARENT);
+        var line = 0x5555AA;
+        var band = 0x5555FF;
+        if (_sub != null) {
+            // One bit: everything white.
+            line = Graphics.COLOR_WHITE;
+            band = line;
+            color = line;
+        }
+        dc.setColor(line, Graphics.COLOR_TRANSPARENT);
         dc.fillRectangle(x, y, w, 1);
-        dc.setColor(oneBit ? Graphics.COLOR_WHITE : 0x5555FF, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(band, Graphics.COLOR_TRANSPARENT);
         dc.drawRoundedRectangle(x + w / 3, y - 2, w / 3, 5, 2);
-        dc.setColor(oneBit ? Graphics.COLOR_WHITE : color, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(color, Graphics.COLOR_TRANSPARENT);
         dc.fillCircle(x + (w * (position + 100)) / 200, y, 4);
     }
 

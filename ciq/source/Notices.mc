@@ -42,8 +42,9 @@ module Notices {
         }
         if (address != null) { items.add([address, 0, Ui.sec, 3, true]); }
         if (retry) {
-            var again = [Lang.format(CardScreens.text(Ui.mono ? Rez.Strings.TryShort
-                : Rez.Strings.TryAgain), [verb()]), 1, Ui.WHITE, 2];
+            var word = Rez.Strings.TryAgain;
+            if (Ui.mono) { word = Rez.Strings.TryShort; }
+            var again = [Lang.format(CardScreens.text(word), [verb()]), 1, Ui.WHITE, 2];
             // Three lines in all beside a round window: what to do comes first.
             if (Ui.mono) { again.add(true); }
             items.add(again);
@@ -166,8 +167,8 @@ module Notices {
         var top = Ui.title(dc, CardScreens.text(Rez.Strings.PairingTitle), Ui.sec);
         var left = Ui.max(0, expires - Time.now().value());
         // Beside a round window the words need the room of the progress strip.
-        var bottom = Ui.mono ? Ui.floor()
-            : Ui.rimProgress(dc, left.toFloat() / app.getPairTtl(), Ui.WHITE);
+        var bottom = Ui.floor();
+        if (!Ui.mono) { bottom = Ui.rimProgress(dc, left.toFloat() / app.getPairTtl(), Ui.WHITE); }
         var parts = code.length() == 6
             ? [code.substring(0, 2), "", code.substring(2, 4), "", code.substring(4, 6), ""]
             : [code, ""];

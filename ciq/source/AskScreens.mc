@@ -6,12 +6,17 @@ module AskScreens {
 
     function draw(dc as Dc, app as TrainBudApp) as Void {
         var dots = true;
-        if (!app.isAiConfigured()) {
-            Notices.show(dc, Notices.KEY, CardScreens.text(Rez.Strings.AiNotSetUp),
-                CardScreens.text(Rez.Strings.AiSetUpHint), null, null, false);
-        } else if (app.isBudgetExceeded()) {
-            Notices.show(dc, Notices.CLOCK, CardScreens.text(Rez.Strings.AiBudgetReached),
-                CardScreens.text(Rez.Strings.AiBudgetHint), null, null, false);
+        var keyless = !app.isAiConfigured();
+        if (keyless || app.isBudgetExceeded()) {
+            var sign = Notices.CLOCK;
+            var head = Rez.Strings.AiBudgetReached;
+            var hint = Rez.Strings.AiBudgetHint;
+            if (keyless) {
+                sign = Notices.KEY;
+                head = Rez.Strings.AiNotSetUp;
+                hint = Rez.Strings.AiSetUpHint;
+            }
+            Notices.show(dc, sign, CardScreens.text(head), CardScreens.text(hint), null, null, false);
         } else {
             var status = app.getPromptStatus();
             dots = status.equals("idle");
