@@ -127,7 +127,7 @@ describe("the week in sentences", () => {
   });
 
   it("says why nothing can be compared", () => {
-    assert.equal(coverageText("ready", 40, day(0)).title, "Everything is at your usual");
+    assert.equal(coverageText("ready", 40, day(0)).title, "No warnings today");
     assert.equal(coverageText("cold", 6, day(0)).title, "Still learning your usual");
     assert.equal(coverageText("cold", 0, null).title, "No data yet");
     assert.equal(coverageText("stale", 40, "2026-09-12").title, "Your data stops at 12 Sep");

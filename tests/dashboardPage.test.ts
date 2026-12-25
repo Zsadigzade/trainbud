@@ -90,6 +90,8 @@ describe("the last seven days", () => {
     assert.match(learning, /Tap a row for 30 days/);
     const known = page({ value: "82", positions: [0] });
     assert.match(known, /shaded band/);
+    // An orange dot inside the band is no contradiction once the page says what colours it.
+    assert.match(known, /colou?r of the big dot follows your own limits in Settings/i);
   });
 });
 

@@ -134,7 +134,7 @@ export interface DashboardData extends DashboardStatus {
   /**
    * Findings the user has already explained away with a context entry. Shown
    * quietly and separately, never deleted: a page that dropped them would say
-   * "everything is at your usual" on a day when something was not.
+   * "no warnings today" on a day that has one.
    */
   mutedFindings: DashboardMutedFinding[];
   week: DashboardWeek;
@@ -343,7 +343,7 @@ export function coverageText(
       line: `TrainBud compares once it has ${READY_DAYS} days. Run trainbud backfill to pull what Garmin already holds.`,
     };
   }
-  return { ...shown, title: "Everything is at your usual", line: "Compared with your last 28 days." };
+  return { ...shown, title: "No warnings today", line: "Compared with your last 28 days." };
 }
 
 /** `debtSaid`: a sleep finding, shown or muted, already counts the short hours its own way. */

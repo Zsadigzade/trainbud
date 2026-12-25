@@ -124,7 +124,7 @@ function opened(row: ScaleRow, sleepMoved: string[]): string {
 // Only what the rows really show: there is no band before a usual, and nothing to open before a first value.
 function legend(rows: ScaleRow[]): string {
   const text = [
-    rows.some((row) => row.positions) ? "The shaded band is where you are on most days. Small dots are the six days before." : "",
+    rows.some((row) => row.positions) ? "The shaded band is where you are on most days. Small dots are the six days before. The colour of the big dot follows your own limits in Settings." : "",
     rows.some((row) => row.value !== null) ? "Tap a row for 30 days." : "",
   ]
     .filter(Boolean)
