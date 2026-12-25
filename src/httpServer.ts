@@ -1316,6 +1316,11 @@ export function createHttpMcpServer(): HttpMcpServer {
             return;
           }
 
+          if (kind === "race" && !effectiveTo) {
+            sendJson(res, 400, { error: "Add the date of the race." });
+            return;
+          }
+
           try {
             const entry = addContextEntry(kind as ContextKind, text, {
               effectiveTo: effectiveTo && effectiveTo.length > 0 ? effectiveTo : undefined,

@@ -38,9 +38,17 @@ function phaseFor(daysAway: number): RacePhase {
 }
 
 /**
- * The next race on or after `today`, nearest first.
- *
- * A race entry's effective_from is the day of the event. Entries whose date has
+ * The day of the event: effective_from, except for a race typed into the
+ * dashboard. Its row runs from the day it was typed, so that a mute on it holds
+ * from now on, and effective_to is the race day.
+ */
+function raceDay(entry: ContextEntry): string {
+  const typedOn = DateTime.fromSeconds(entry.createdAt).toISODate();
+  return entry.effectiveFrom === typedOn ? (entry.effectiveTo ?? entry.effectiveFrom) : entry.effectiveFrom;
+}
+
+/**
+ * The next race on or after `today`, nearest first. Entries whose date has
  * passed are not returned -- but they are deliberately not deleted either, so
  * "how did the last build go" still has something to read.
  *
@@ -61,7 +69,8 @@ export function nextRace(entries: ContextEntry[], today: string): RaceCountdown 
       continue;
     }
 
-    const date = DateTime.fromISO(entry.effectiveFrom).startOf("day");
+    const day = raceDay(entry);
+    const date = DateTime.fromISO(day).startOf("day");
     if (!date.isValid) {
       continue;
     }
@@ -74,7 +83,7 @@ export function nextRace(entries: ContextEntry[], today: string): RaceCountdown 
     if (best === null || daysAway < best.daysAway) {
       best = {
         text: entry.text,
-        date: entry.effectiveFrom,
+        date: day,
         daysAway,
         phase: phaseFor(daysAway),
         label:

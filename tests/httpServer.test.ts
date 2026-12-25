@@ -366,6 +366,13 @@ describe("dashboard context routes", () => {
     assert.ok(body.id > 0);
   });
 
+  it("asks for the date of a race", async () => {
+    const response = await post("/dashboard/context", { kind: "race", text: "Someday" }, "test-api-key-123");
+
+    assert.equal(response.status, 400);
+    assert.match(((await response.json()) as { error: string }).error, /date/i);
+  });
+
   it("names the valid kinds when given a bad one", async () => {
     const response = await post(
       "/dashboard/context",

@@ -234,6 +234,21 @@ describe("race countdown", () => {
     assert.equal(nextRace([entry("race", "X", "2026-08-20")], "2026-08-19")?.label, "Tomorrow");
   });
 
+  it("dates a race from the dashboard by its race day, not by the day it was typed in", () => {
+    const typed = {
+      ...entry("race", "Baku Half", "2026-08-19"),
+      effectiveTo: "2026-10-11",
+      createdAt: DateTime.fromISO("2026-08-19T21:30:00").toSeconds(),
+    };
+    const race = nextRace([typed], "2026-08-20");
+
+    assert.equal(race?.date, "2026-10-11");
+    assert.equal(race?.label, "52 days");
+    // A two-day event entered ahead of time keeps its first day.
+    const event = { ...typed, effectiveFrom: "2026-10-10" };
+    assert.equal(nextRace([event], "2026-08-20")?.date, "2026-10-10");
+  });
+
   it("skips an entry whose date cannot be read rather than guessing one", () => {
     const races = [entry("race", "Someday", "not-a-date")];
     assert.equal(nextRace(races, "2026-08-19"), null);
