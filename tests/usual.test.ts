@@ -131,7 +131,7 @@ describe("text", () => {
     assert.equal(usual.resting_hr?.[0], "120 bpm below usual");
     assert.equal(usual.sleep?.[0], "11.0 h below usual");
     for (const key of ["resting_hr", "hrv", "sleep", "stress"] as const) {
-      assert.ok((usual[key]?.[0].length ?? 99) <= 20, usual[key]?.[0]);
+      assert.ok((usual[key]?.[0].length ?? 99) <= 20, String(usual[key]?.[0]));
     }
   });
 

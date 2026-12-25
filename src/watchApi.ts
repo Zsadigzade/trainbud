@@ -3,6 +3,14 @@ import { generateDailyInsight, isAiConfigured } from "./promptApi.js";
 import { DateTime } from "luxon";
 import { buildDetectorInput, runDetectors } from "./detect/index.js";
 import { restingHrDeltaBpm } from "./detect/detectors.js";
+import {
+  buildUsual,
+  findingNumbers,
+  USUAL_KEYS,
+  type FindingNumbers,
+  type UsualSet,
+  type WatchUsual,
+} from "./detect/usual.js";
 import { whatMovedLastNight, type SleepMoved } from "./detect/sleepMoved.js";
 import {
   getProfile,
@@ -75,6 +83,8 @@ export interface WatchActivity {
   duration_min: number | null;
   avg_hr: number | null;
   date: string;
+  /** "Today", "Yesterday" or "Mon 22 Dec". Sent from 3.0.0. */
+  when?: string;
 }
 
 export interface WatchHeartRate {
@@ -112,6 +122,11 @@ export interface WatchFinding {
   short: string;
   /** The rule it fired on, at most 160 characters. Shown behind "Why?" from 2.1.0. */
   why: string;
+  /** The finding as a number to draw, see FindingNumbers. Sent from 3.0.0. */
+  metric?: FindingNumbers["metric"];
+  label?: string;
+  value?: string;
+  detail?: string;
 }
 
 export interface WatchCoverage {
@@ -152,6 +167,9 @@ export interface WatchWeek {
   forecast_verdict: "spike_ahead" | "detraining_ahead" | "on_track" | "unknown";
   ready: boolean;
   headline: string;
+  /** Training minutes per day, oldest first, and their weekday initials. Sent from 3.0.0. */
+  days_min?: number[];
+  day_letters?: string;
 }
 
 export interface WatchRace {
@@ -264,6 +282,8 @@ export interface WatchSummary {
   /** Whether the user's own AI spending cap would refuse an Ask. */
   budget: WatchBudget;
   updated_at: string;
+  /** Each metric against the user's own usual. Sent from 3.0.0. */
+  usual?: UsualSet;
 }
 
 // SECTION: Payload to card mappers
@@ -328,13 +348,30 @@ export function toWatchSleep(payload: SleepPayload | null): WatchSleep | null {
   };
 }
 
-export function toWatchActivity(payload: LatestActivityPayload | null): WatchActivity | null {
+/** The day of a local "YYYY-MM-DD HH:mm:ss" start, as a person would say it. */
+function dayName(start: string | null | undefined, today: DateTime): string | null {
+  const date = DateTime.fromISO((start ?? "").slice(0, 10));
+  if (!date.isValid) {
+    return null;
+  }
+  const age = Math.round(today.startOf("day").diff(date, "days").days);
+  if (age === 0) {
+    return "Today";
+  }
+  return age === 1 ? "Yesterday" : date.setLocale("en-US").toFormat("ccc d LLL");
+}
+
+export function toWatchActivity(
+  payload: LatestActivityPayload | null,
+  today: DateTime = DateTime.local()
+): WatchActivity | null {
   const activity = payload?.activity;
   if (!activity) {
     return null;
   }
 
   const units = getProfile().units;
+  const when = dayName(activity.startTimeLocal, today);
 
   return {
     name: activity.name,
@@ -350,6 +387,7 @@ export function toWatchActivity(payload: LatestActivityPayload | null): WatchAct
       activity.durationSeconds === null ? null : Math.round(activity.durationSeconds / 60),
     avg_hr: activity.averageHeartRate,
     date: activity.startTimeLocal,
+    ...(when === null ? {} : { when }),
   };
 }
 
@@ -396,6 +434,7 @@ export function toWatchFindings(findings: Finding[]): WatchFinding[] {
     headline: finding.headline,
     short: finding.short,
     why: finding.why,
+    ...findingNumbers(finding),
   }));
 }
 
@@ -421,6 +460,7 @@ export interface WatchSummaryParts {
   restingHrDeltaBpm: number | null;
   /** Which parts of last night were unusual. Optional so older callers keep compiling. */
   sleepMoved?: SleepMoved | null;
+  usual?: UsualSet;
 }
 
 /**
@@ -481,6 +521,8 @@ export function toWatchWeek(review: WeekReview | null): WatchWeek | null {
     forecast_verdict: review.forecast.verdict,
     ready: review.ready,
     headline: review.headline,
+    days_min: review.dayMinutes,
+    day_letters: review.dayLetters,
   };
 }
 
@@ -511,7 +553,7 @@ export function buildWatchSummaryFrom(
     },
     recovery,
     sleep,
-    activity: toWatchActivity(parts.activity),
+    activity: toWatchActivity(parts.activity, DateTime.fromISO(parts.updatedAt)),
     stress,
     vo2max,
     heart_rate: toWatchHeartRate(parts.heartRate),
@@ -545,11 +587,15 @@ export function buildWatchSummaryFrom(
       return { exceeded: state.exceeded, incomplete: state.incomplete };
     })(),
     updated_at: parts.updatedAt,
+    ...(parts.usual ? { usual: parts.usual } : {}),
   };
 }
 
 /** The first watch build that draws `why` and `sleep.moved`. */
 const DETAIL_BUILD: [number, number, number] = [2, 1, 0];
+
+/** The first watch build that draws `usual` and the other fields of the new look. */
+const USUAL_BUILD: [number, number, number] = [3, 0, 0];
 
 function parseBuild(build: string | null | undefined): [number, number, number] | null {
   const match = /^(\d+)\.(\d+)\.(\d+)/.exec(build ?? "");
@@ -568,6 +614,29 @@ function atLeast(version: [number, number, number] | null, floor: [number, numbe
   return true;
 }
 
+/** A lite watch draws today's dot only. */
+function todayOnly(usual: UsualSet): UsualSet {
+  const short = { ...usual };
+  for (const key of USUAL_KEYS) {
+    const full = short[key];
+    short[key] = full ? ([full[0], full.at(-1)] as WatchUsual) : null;
+  }
+  return short;
+}
+
+/** The summary as it was before 3.0.0, key for key. */
+function withoutNewFields(summary: WatchSummary): WatchSummary {
+  const { usual: _usual, ...old } = summary;
+  return {
+    ...old,
+    findings: old.findings.map(
+      ({ metric: _metric, label: _label, value: _value, detail: _detail, ...rest }) => rest
+    ),
+    activity: old.activity ? (({ when: _when, ...rest }) => rest)(old.activity) : old.activity,
+    week: old.week ? (({ days_min: _min, day_letters: _letters, ...rest }) => rest)(old.week) : old.week,
+  };
+}
+
 /**
  * The summary as a particular watch should receive it.
  *
@@ -584,14 +653,26 @@ export function shapeForWatch(
   summary: WatchSummary,
   client: { build: string | null | undefined; lite: boolean }
 ): WatchSummary {
-  if (atLeast(parseBuild(client.build), DETAIL_BUILD) && !client.lite) {
-    return summary;
+  const build = parseBuild(client.build);
+  const newLook = atLeast(build, USUAL_BUILD);
+  const shaped = newLook ? summary : withoutNewFields(summary);
+
+  if (atLeast(build, DETAIL_BUILD) && !client.lite) {
+    return shaped;
   }
 
   return {
-    ...summary,
-    findings: summary.findings.map(({ why: _why, ...rest }) => rest as WatchFinding),
-    sleep: summary.sleep ? (({ moved: _moved, ...rest }) => rest)(summary.sleep) : summary.sleep,
+    ...shaped,
+    // A lite 3.0.0 watch draws label and value, so it needs no sentence either.
+    findings: shaped.findings.map(({ why: _why, ...rest }) => {
+      if (!newLook) {
+        return rest as WatchFinding;
+      }
+      const { headline: _headline, ...short } = rest;
+      return short as WatchFinding;
+    }),
+    sleep: shaped.sleep ? (({ moved: _moved, ...rest }) => rest)(shaped.sleep) : shaped.sleep,
+    ...(shaped.usual ? { usual: todayOnly(shaped.usual) } : {}),
   };
 }
 
@@ -696,18 +777,39 @@ export async function buildWatchSummary(): Promise<WatchSummary> {
   // today's.
   const startOfToday = DateTime.local().startOf("day");
 
+  // See freshEnoughForWatch above. The usual is measured on the same cards, so
+  // its last position is the day of the number the watch shows.
+  const freshRecovery = freshEnoughForWatch(recovery, (payload) => payload.date, startOfToday);
+  const freshSleep = freshEnoughForWatch(sleep, (payload) => payload.nights[0]?.date, startOfToday);
+  const freshStress = freshEnoughForWatch(stress, (payload) => payload.days[0]?.date, startOfToday);
+  const freshHeartRate = freshEnoughForWatch(heartRate, (payload) => payload.days[0]?.date, startOfToday);
+
+  const sleepCard = toWatchSleep(freshSleep);
+  const stressDay = freshStress?.days[0];
+  const restingDay = freshHeartRate?.days.find((day) => day.restingHeartRate !== null);
+  const usual = buildUsual(detectorInput, {
+    recovery: freshRecovery ? { date: freshRecovery.date, value: freshRecovery.recovery.score } : null,
+    sleep: sleepCard ? { date: freshSleep!.nights[0]!.date, value: sleepCard.hours } : null,
+    // The stress card is a seven-day average; the usual compares single days.
+    stress:
+      stressDay && stressDay.averageStress !== null
+        ? { date: stressDay.date, value: stressDay.averageStress }
+        : null,
+    resting_hr: restingDay ? { date: restingDay.date, value: restingDay.restingHeartRate! } : null,
+  });
+
   const summary: WatchSummary = {
     ...buildWatchSummaryFrom({
-      recovery: freshEnoughForWatch(recovery, (payload) => payload.date, startOfToday),
-      sleep: freshEnoughForWatch(sleep, (payload) => payload.nights[0]?.date, startOfToday),
+      recovery: freshRecovery,
+      sleep: freshSleep,
       // Exempt: the last activity is dated on its own card and an old one is
       // a fact about the user's training, not a number mislabelled as today's.
       activity,
-      stress: freshEnoughForWatch(stress, (payload) => payload.days[0]?.date, startOfToday),
+      stress: freshStress,
       // Exempt: Connect only recomputes VO2 max after a qualifying activity, so
       // the newest reading is the current one however old it is.
       vo2max,
-      heartRate: freshEnoughForWatch(heartRate, (payload) => payload.days[0]?.date, startOfToday),
+      heartRate: freshHeartRate,
       findings: detection.findings,
       coverage: detection.coverage,
       context: activeContext(today),
@@ -717,6 +819,7 @@ export async function buildWatchSummary(): Promise<WatchSummary> {
       aiConfigured: isAiConfigured(),
       restingHrDeltaBpm: restingHrDeltaBpm(detectorInput),
       sleepMoved: whatMovedLastNight(detectorInput),
+      usual,
     }),
     ai_insight: null,
   };

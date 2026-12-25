@@ -8,8 +8,12 @@ import {
   toWatchSleep,
   toWatchStress,
   toWatchVo2Max,
+  toWatchWeek,
 } from "../src/watchApi.js";
-import type { RecoveryPayload } from "../src/tools/payloads.js";
+import { DateTime } from "luxon";
+import { buildWeekReview } from "../src/detect/week.js";
+import type { StoredActivity } from "../src/history/store.js";
+import type { LatestActivityPayload, RecoveryPayload } from "../src/tools/payloads.js";
 
 function recoveryPayload(
   score: number,
@@ -240,5 +244,41 @@ describe("watch mappers", () => {
     assert.equal(summary.daily_overview.vo2max, null);
     assert.equal(summary.sleep, null);
     assert.equal(summary.updated_at, "2026-08-19T20:00:00.000Z");
+  });
+});
+
+describe("the day an activity was on", () => {
+  const today = DateTime.fromISO("2026-12-25T00:30:00");
+  const when = (start: string) =>
+    toWatchActivity(
+      { fromStore: false, activity: { name: "Run", startTimeLocal: start } } as unknown as LatestActivityPayload,
+      today
+    )?.when;
+
+  it("is named the way a person says it", () => {
+    assert.equal(when("2026-12-25 00:05:00"), "Today");
+    assert.equal(when("2026-12-24 23:55:00"), "Yesterday");
+    assert.equal(when("2026-12-21 07:30:00"), "Mon 21 Dec");
+    assert.equal(when(""), undefined);
+  });
+});
+
+describe("the seven days of the week card", () => {
+  it("lists training minutes per day, oldest first, with the day letters", () => {
+    // 2026-12-25 is a Friday, so the seven days are Saturday to Friday.
+    const now = DateTime.fromISO("2026-12-25T12:00:00");
+    const run = (date: string, durationSeconds: number) => ({ date, durationSeconds, avgHr: null });
+    const week = toWatchWeek(
+      buildWeekReview({
+        now,
+        series: () => [],
+        activities: () =>
+          [run("2026-12-18", 600), run("2026-12-19", 1800), run("2026-12-25", 600), run("2026-12-25", 900)] as unknown as StoredActivity[],
+        context: () => [],
+      })
+    );
+
+    assert.deepEqual(week?.days_min, [30, 0, 0, 0, 0, 0, 25]);
+    assert.equal(week?.day_letters, "SSMTWTF");
   });
 });

@@ -60,6 +60,10 @@ export interface WeekReview {
   previousSessions: number;
   movingMinutes: number;
   previousMovingMinutes: number;
+  /** Training minutes on each of the seven days, oldest first. */
+  dayMinutes: number[];
+  /** The weekday initial of each of those days, e.g. "SSMTWTF". */
+  dayLetters: string;
   metrics: WeekMetric[];
   forecast: LoadForecast;
   sleep: SleepQuality;
@@ -159,6 +163,10 @@ export function buildWeekReview(input: DetectorInput): WeekReview {
   const movingSeconds = (list: typeof activities): number =>
     list.reduce((total, activity) => total + (activity.durationSeconds ?? 0), 0);
 
+  const days = Array.from({ length: WEEK_DAYS }, (_, index) =>
+    today.minus({ days: WEEK_DAYS - 1 - index })
+  );
+
   const sleep = weekHalves(input, "sleep_seconds");
   const restingHr = weekHalves(input, "resting_hr");
   const hrv = weekHalves(input, "hrv_overnight");
@@ -257,6 +265,12 @@ export function buildWeekReview(input: DetectorInput): WeekReview {
     previousSessions: lastWeek.length,
     movingMinutes: Math.round(movingSeconds(thisWeek) / SECONDS_PER_MINUTE),
     previousMovingMinutes: Math.round(movingSeconds(lastWeek) / SECONDS_PER_MINUTE),
+    dayMinutes: days.map((day) =>
+      Math.round(
+        movingSeconds(thisWeek.filter((activity) => activity.date === day.toISODate())) / SECONDS_PER_MINUTE
+      )
+    ),
+    dayLetters: days.map((day) => "MTWTFSS".charAt(day.weekday - 1)).join(""),
     metrics,
     forecast,
     sleep: sleepQuality,
