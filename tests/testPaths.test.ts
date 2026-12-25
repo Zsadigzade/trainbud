@@ -36,7 +36,7 @@ it("replaces inherited data paths before any test runs", () => {
     assert.equal(result.status, 0, result.stderr);
     const given = JSON.parse(fs.readFileSync(out, "utf8")) as (string | null)[];
     assert.equal(given.length, names.length);
-    given.forEach((value, i) => assert.notEqual(value, inherited, names[i]));
+    given.forEach((value, i) => assert.notEqual(value, inherited, names[i]!));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
