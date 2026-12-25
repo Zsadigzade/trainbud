@@ -65,6 +65,7 @@
     <string id="AiDisclaimer">Wellness info only. Not medical advice.</string>
 
     <!-- Setup. The address is two items so that it only breaks at its slash. -->
+    <string id="SetupShort">Server</string>
     <string id="SetupTitle">Connect your server</string>
     <string id="SetupBody">Set its address in the phone app, under this app's settings</string>
     <string id="SetupHost">github.com/</string>
@@ -78,6 +79,7 @@
     <!-- Failures. Five products have no touch screen: the verb is chosen at runtime. -->
     <string id="Tap">Tap</string>
     <string id="Start">START</string>
+    <string id="TryShort">$1$: retry</string>
     <string id="TryAgain">$1$ to try again</string>
     <string id="ErrorCodePrefix">Error</string>
     <string id="ErrNoPhone">No phone</string>

@@ -20,24 +20,36 @@ module Notices {
     function show(dc as Dc, sign as Number, head as String, hint as String, address as String or Null,
             code as Number or Null, retry as Boolean) as Void {
         var bottom = Ui.floor();
+        var line = code == null ? null : CardScreens.text(Rez.Strings.ErrorCodePrefix) + " " + code;
         if (!Ui.mono) { Ui.arc(dc, -120, 120, Ui.max(2, Ui.px(0.01)), Ui.track); }
-        if (code != null) {
+        // Beside a round window there are four lines in all: there the code gives way.
+        if (code != null && !Ui.mono) {
             bottom = Ui.s - Ui.px(0.07) - dc.getFontHeight(Graphics.FONT_XTINY);
             Ui.paint(dc, Ui.sec);
-            dc.drawText(Ui.c, bottom, Graphics.FONT_XTINY,
-                CardScreens.text(Rez.Strings.ErrorCodePrefix) + " " + code, Graphics.TEXT_JUSTIFY_CENTER);
+            dc.drawText(Ui.c, bottom, Graphics.FONT_XTINY, line as String, Graphics.TEXT_JUSTIFY_CENTER);
         }
         var size = signSize();
+        var top = Ui.headTop();
         var items = [
             [size, 0, 0, 0, true],
             [head, 4, Ui.WHITE, 2],
             [hint, 1, Ui.sec, 3]
         ];
+        // Beside a round window the headline is the title, or nothing else fits.
+        if (Ui.mono && Ui.beside(dc, head)) {
+            top = Ui.title(dc, head, Ui.WHITE);
+            items = [[size, 0, 0, 0, true], [hint, 1, Ui.sec, 3]];
+        }
         if (address != null) { items.add([address, 0, Ui.sec, 3, true]); }
         if (retry) {
-            items.add([Lang.format(CardScreens.text(Rez.Strings.TryAgain), [verb()]), 1, Ui.WHITE, 2]);
+            var again = [Lang.format(CardScreens.text(Ui.mono ? Rez.Strings.TryShort
+                : Rez.Strings.TryAgain), [verb()]), 1, Ui.WHITE, 2];
+            // Three lines in all beside a round window: what to do comes first.
+            if (Ui.mono) { again.add(true); }
+            items.add(again);
         }
-        var y = Ui.stack(dc, items, Ui.headTop(), bottom);
+        if (Ui.mono && line != null) { items.add([line, 0, Ui.sec, 1, true]); }
+        var y = Ui.stack(dc, items, top, bottom);
         drawSign(dc, sign, y, size);
     }
 
@@ -127,10 +139,18 @@ module Notices {
     }
 
     function setup(dc as Dc) as Void {
+        var head = CardScreens.text(Rez.Strings.SetupTitle);
+        var body = [CardScreens.text(Rez.Strings.SetupBody), 1, Ui.sec, 5];
+        if (Ui.mono) {
+            // No room for the address under the window, nor for the long title beside it.
+            var short = CardScreens.text(Rez.Strings.SetupShort);
+            Ui.stack(dc, [body], Ui.title(dc, short, Ui.WHITE), Ui.floor());
+            return;
+        }
         Ui.stack(dc, [
-            [CardScreens.text(Rez.Strings.SetupTitle), 3, Ui.WHITE, 2, true],
-            [CardScreens.text(Rez.Strings.SetupBody), 1, Ui.sec, 5],
-            // Two items, so the address only ever breaks at its slash.
+            [head, 3, Ui.WHITE, 2, true],
+            body,
+            // Two items, and the second may only break at its slash.
             [CardScreens.text(Rez.Strings.SetupHost), 0, Ui.sec, 1],
             [CardScreens.text(Rez.Strings.SetupRepo), 0, Ui.sec, 2]
         ], Ui.headTop(), Ui.floor());
@@ -145,7 +165,9 @@ module Notices {
         }
         var top = Ui.title(dc, CardScreens.text(Rez.Strings.PairingTitle), Ui.sec);
         var left = Ui.max(0, expires - Time.now().value());
-        var bottom = Ui.rimProgress(dc, left.toFloat() / app.getPairTtl(), Ui.WHITE);
+        // Beside a round window the words need the room of the progress strip.
+        var bottom = Ui.mono ? Ui.floor()
+            : Ui.rimProgress(dc, left.toFloat() / app.getPairTtl(), Ui.WHITE);
         var parts = code.length() == 6
             ? [code.substring(0, 2), "", code.substring(2, 4), "", code.substring(4, 6), ""]
             : [code, ""];

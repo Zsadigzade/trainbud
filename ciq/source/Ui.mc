@@ -95,7 +95,11 @@ module Ui {
     }
 
     /** Highest y of a screen without a title. */
-    function headTop() as Number { return mono && sub != null ? sub.y + sub.height : s - floor(); }
+    function headTop() as Number { return mono && sub != null ? underWindow() : s - floor(); }
+
+    // The bezel round the window covers a few pixels more than the window.
+    (:fullUi) function underWindow() as Number { return sub.y + sub.height + 10; }
+    (:lowMem) function underWindow() as Number { return 0; }
 
     /** Lowest y the body may use: the page dots sit under it. */
     function floor() as Number { return c + radius() - max(6, px(0.04)); }
@@ -131,9 +135,9 @@ module Ui {
     function rim(dc as Dc, usual as Array or Null, color as Number or Null, bandColor as Number) as Number {
         if (usual == null) { return floor(); }
         if (mono) {
-            var y = s - px(0.2);
+            var y = s - px(0.16);
             strip(dc, px(0.17), s - px(0.17), y, usual, color, true);
-            return y - px(0.06);
+            return y - px(0.04);
         }
         arc(dc, -120, 120, max(2, px(0.01)), track);
         arc(dc, -40, 40, bandPen(), bandColor);
@@ -196,11 +200,11 @@ module Ui {
         if (share < 0.0) { share = 0.0; }
         var pen = max(4, px(0.016));
         if (mono) {
-            var y = s - px(0.2);
+            var y = s - px(0.16);
             paint(dc, WHITE);
             dc.fillRectangle(px(0.17), y, s - px(0.34), 1);
             dc.fillRectangle(px(0.17), y - 3, ((s - px(0.34)) * share).toNumber(), 7);
-            return y - px(0.05);
+            return y - px(0.04);
         }
         arc(dc, -120, 120, max(2, px(0.01)), track);
         var end = -120 + (240 * share).toNumber();
@@ -228,10 +232,9 @@ module Ui {
         var width;
         if (mono && sub != null) {
             // Left of the window.
-            y = sub.y + sub.height / 2;
-            var left = c - widthAt(y - 8, y + 8) / 2;
-            x = (left + sub.x) / 2;
-            width = sub.x - left - 2;
+            y = sub.y + sub.height * 7 / 10;
+            width = besideWidth();
+            x = c - widthAt(y - 8, y + 8) / 2 + width / 2;
             font = Graphics.FONT_XTINY;
         } else {
             width = widthAt(y - dc.getFontHeight(font) / 3, y + dc.getFontHeight(font) / 3);
@@ -245,8 +248,22 @@ module Ui {
         for (var i = 0; i < lines.size(); i += 1) {
             dc.drawText(x, top + i * h, font, lines[i] as String, Graphics.TEXT_JUSTIFY_CENTER);
         }
-        return mono && sub != null ? sub.y + sub.height : y + h / 2;
+        return mono && sub != null ? underWindow() : y + h / 2;
     }
+
+    // The bezel of the window covers about 14 px more to each side.
+    (:fullUi) function besideWidth() as Number {
+        var y = sub.y + sub.height * 7 / 10;
+        return sub.x - 14 - (c - widthAt(y - 8, y + 8) / 2);
+    }
+
+    /** Whether a text fits, on two lines at most, left of the window. */
+    (:fullUi) function beside(dc as Dc, text as String) as Boolean {
+        var width = besideWidth();
+        var lines = split(dc, text, Graphics.FONT_XTINY, width, 2);
+        return dc.getTextWidthInPixels(lines[lines.size() - 1] as String, Graphics.FONT_XTINY) <= width;
+    }
+    (:lowMem) function beside(dc as Dc, text as String) as Boolean { return false; }
 
     // ---- text ------------------------------------------------------------
 
@@ -404,6 +421,9 @@ module Ui {
         return draw(dc, items, got as Array);
     }
 
+    // Under the big number, so that the words do not hang on its digits.
+    function heroGap() as Number { return px(0.035); }
+
     // The hero number shrinks half as fast as the words around it.
     function shrunk(item as Array, k as Number) as Graphics.FontDefinition {
         return max(0, item[1] - (item[0] instanceof Array ? k / 2 : k)) as Graphics.FontDefinition;
@@ -420,8 +440,11 @@ module Ui {
             var item = items[i] as Array;
             var content = item[0];
             var font = shrunk(item, k);
+            // A guess at the lines, or the first try starts too low to fit a long text.
             total += content instanceof Number ? content
-                : (content instanceof Array ? heroHeight(font) : dc.getFontHeight(font)) + gap;
+                : content instanceof Array ? heroHeight(font) + heroGap()
+                : dc.getFontHeight(font) * min(item[3],
+                    1 + dc.getTextWidthInPixels(content, font) * 10 / (textRadius() * 18)) + gap;
         }
         while (true) {
             var y0 = 0;
@@ -445,7 +468,7 @@ module Ui {
                             return null;
                         }
                         rows.add(font);
-                        y += h + gap;
+                        y += h + heroGap();
                     } else {
                         var lh = dc.getFontHeight(font);
                         var most = min(item[3], limit);
@@ -483,7 +506,7 @@ module Ui {
             if (content instanceof Array) {
                 var w = hero(dc, content, font, 0, null, 0, 0);
                 hero(dc, content, font, c - w / 2, y, item[2], item[3]);
-                y += heroHeight(font) + px(0.012);
+                y += heroHeight(font) + heroGap();
                 continue;
             }
             var lines = rows[i] as Array;

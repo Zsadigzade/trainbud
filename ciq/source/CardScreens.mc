@@ -159,10 +159,13 @@ module CardScreens {
         var why = Ui.at(finding, "why");
         if (why == null) { why = Ui.at(finding, "headline"); }
         if (why == null) { why = Ui.str(Ui.at(finding, "detail")); }
-        Ui.stack(dc, [
+        var items = [
             [why, 3, Ui.WHITE, 8],
             [Lang.format(text(Rez.Strings.MuteHint), [Notices.verb()]), 1, Ui.sec, 2]
-        ], top, Ui.floor());
+        ];
+        // Beside a round window the reason needs every line.
+        if (Ui.mono) { (items[1] as Array).add(true); }
+        Ui.stack(dc, items, top, Ui.floor());
         Ui.pageDots(dc, app.getFindingIndex(), app.getFindings().size());
     }
 
@@ -276,7 +279,8 @@ module CardScreens {
     // ---- overview --------------------------------------------------------
 
     function overview(dc as Dc, app as TrainBudApp, summary as Dictionary or Null) as Void {
-        var top = title(dc, app, text(Rez.Strings.CardOverview));
+        // Beside a round window the rows have no room for strips, so no "vs usual".
+        var top = title(dc, app, text(Ui.mono ? Rez.Strings.CardToday : Rez.Strings.CardOverview));
         var day = Ui.at(summary, "daily_overview");
         var keys = ["recovery", "sleep", "resting_hr", "stress"];
         var labels = [Rez.Strings.CardRecovery, Rez.Strings.CardSleep,
@@ -284,9 +288,9 @@ module CardScreens {
         var values = [Ui.at(day, "recovery"), Ui.at(day, "sleep_h"),
             Ui.at(Ui.at(summary, "heart_rate"), "resting"), Ui.at(day, "stress")];
 
-        var bottom = Ui.mono ? Ui.s - Ui.px(0.09) : Ui.px(0.81);
+        var bottom = Ui.mono ? Ui.s - Ui.px(0.13) : Ui.px(0.81);
         var row = (bottom - top) / 4;
-        var under = Ui.max(9, Ui.px(0.05));
+        var under = Ui.mono ? 0 : Ui.max(9, Ui.px(0.05));
         var size = Graphics.FONT_MEDIUM as Number;
         while (size > 0 && Graphics.getFontAscent(size as Graphics.FontDefinition) + under > row) { size -= 1; }
         var font = size as Graphics.FontDefinition;
@@ -305,7 +309,7 @@ module CardScreens {
             Ui.paint(dc, Ui.WHITE);
             dc.drawText(Ui.c + half, base - ascent, font, Ui.str(values[i]), Graphics.TEXT_JUSTIFY_RIGHT);
             var u = usual(summary, keys[i]);
-            if (u != null) {
+            if (u != null && !Ui.mono) {
                 Ui.strip(dc, Ui.c - half, Ui.c + half, base + under * 2 / 3, u, state(app, keys[i]), false);
             }
         }
@@ -366,7 +370,7 @@ module CardScreens {
 
         var items = [];
         var name = Ui.at(card, "name");
-        if (name != null) { items.add([name, 2, Ui.WHITE, 2]); }
+        if (name != null) { items.add([name, 2, Ui.WHITE, Ui.mono ? 1 : 2]); }
 
         var minutes = Ui.at(card, "duration_min");
         var distance = Ui.at(card, "distance_display");
@@ -384,7 +388,8 @@ module CardScreens {
                 Graphics.FONT_NUMBER_MEDIUM, Ui.WHITE, Ui.sec]);
         }
         var heart = Ui.at(card, "avg_hr");
-        if (heart != null) {
+        // Low beside a round window the line only holds the time.
+        if (heart != null && !Ui.mono) {
             line = line == null ? heart + " bpm" : line + ", " + heart + " bpm";
         }
         if (line != null) { items.add([line, 1, Ui.WHITE, 1]); }

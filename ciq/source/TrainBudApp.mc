@@ -946,11 +946,9 @@ class TrainBudApp extends Application.AppBase {
         // The built-in five. They read the same on an app with no memory at
         // all, which is exactly why the server generates better ones -- but
         // they are the right thing to show when it has not.
-        if (index == 0) { return WatchUi.loadResource(Rez.Strings.AskPrompt1) as String; }
-        if (index == 1) { return WatchUi.loadResource(Rez.Strings.AskPrompt2) as String; }
-        if (index == 2) { return WatchUi.loadResource(Rez.Strings.AskPrompt3) as String; }
-        if (index == 3) { return WatchUi.loadResource(Rez.Strings.AskPrompt4) as String; }
-        return WatchUi.loadResource(Rez.Strings.AskPrompt5) as String;
+        var ids = [Rez.Strings.AskPrompt1, Rez.Strings.AskPrompt2, Rez.Strings.AskPrompt3,
+            Rez.Strings.AskPrompt4, Rez.Strings.AskPrompt5];
+        return WatchUi.loadResource(ids[index]) as String;
     }
 
     /** From the Ask cover to one question per page. */
