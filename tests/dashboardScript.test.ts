@@ -81,4 +81,23 @@ describe("the dashboard's client script", () => {
     assert.equal(line.textContent, "No watch is waiting now.");
   });
 
+  it("reloads on the way back only when the server answers, and says why it did not", async () => {
+    const page = await open();
+    const message = () => page.$(".toast").querySelector("span").textContent;
+
+    page.server.down = true;
+    await page.comeBack();
+    assert.equal(page.seen.reloads, 0);
+    assert.match(message(), /did not answer/);
+
+    page.server.down = false;
+    page.server.status = 401;
+    await page.comeBack();
+    assert.equal(page.seen.reloads, 0);
+    assert.match(message(), /session ended/);
+
+    page.server.status = 200;
+    await page.comeBack();
+    assert.equal(page.seen.reloads, 1);
+  });
 });

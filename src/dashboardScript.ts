@@ -458,8 +458,12 @@ export const DASHBOARD_SCRIPT = `
   });
 
   // Back in front after a while: yesterday's numbers must not pass for today's.
+  // Only when the server answers: a reload without it swaps the numbers for an error page.
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && touched.size === 0 && Date.now() - loadedAt > 600000) { location.reload(); }
+    if (document.hidden || touched.size > 0 || Date.now() - loadedAt <= 600000) { return; }
+    send('GET', '/dashboard/status')
+      .then(function () { if (touched.size === 0) { location.reload(); } })
+      .catch(failed);
   });
 
   refresh();
