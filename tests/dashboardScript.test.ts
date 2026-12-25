@@ -5,27 +5,38 @@ import { DASHBOARD_SCRIPT } from "../src/dashboardScript.js";
 
 // Just enough of a page to run the real client script: any selector finds an
 // element, and only appended children can be searched for.
-function element(tag = ""): any {
-  const found = new Map<string, any>();
+interface Fake {
+  tag: string;
+  textContent: string;
+  children: Fake[];
+  listeners: Record<string, () => void>;
+  addEventListener(type: string, handler: () => void): void;
+  querySelector(sel: string): Fake | null;
+  [other: string]: unknown;
+}
+
+function element(tag = ""): Fake {
+  const found = new Map<string, Fake>();
   let text = "";
-  const el: any = {
+  const el: Fake = {
     tag,
-    children: [] as any[],
-    listeners: {} as Record<string, (e?: unknown) => void>,
+    children: [],
+    listeners: {},
     classList: { add() {}, toggle() {} },
     content: { firstElementChild: { cloneNode: () => element() } },
     get textContent() { return text; },
     set textContent(value: string) { text = value; el.children = []; },
-    addEventListener(type: string, handler: (e?: unknown) => void) { el.listeners[type] = handler; },
-    append(...nodes: any[]) { el.children.push(...nodes); },
-    appendChild(node: any) { el.children.push(node); },
+    addEventListener(type: string, handler: () => void) { el.listeners[type] = handler; },
+    append(...nodes: Fake[]) { el.children.push(...nodes); },
+    appendChild(node: Fake) { el.children.push(node); },
     setAttribute() {},
     getAttribute: () => null,
     querySelectorAll: () => [],
     querySelector(sel: string) {
-      if (sel === "a") return el.children.find((c: any) => c.tag === "a") ?? null;
-      if (!found.has(sel)) found.set(sel, element());
-      return found.get(sel);
+      if (sel === "a") return el.children.find((c) => c.tag === "a") ?? null;
+      const known = found.get(sel) ?? element();
+      found.set(sel, known);
+      return known;
     },
   };
   return el;
@@ -59,7 +70,7 @@ async function open() {
     document.listeners["visibilitychange"]?.();
     await settle();
   };
-  return { server, seen, comeBack, $: (sel: string) => document.querySelector(sel) };
+  return { server, seen, comeBack, $: (sel: string) => document.querySelector(sel)! };
 }
 
 describe("the dashboard's client script", () => {
@@ -83,7 +94,7 @@ describe("the dashboard's client script", () => {
 
   it("reloads on the way back only when the server answers, and says why it did not", async () => {
     const page = await open();
-    const message = () => page.$(".toast").querySelector("span").textContent;
+    const message = () => page.$(".toast").querySelector("span")!.textContent;
 
     page.server.down = true;
     await page.comeBack();
