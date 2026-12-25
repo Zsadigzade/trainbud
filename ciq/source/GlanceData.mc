@@ -62,6 +62,10 @@ module GlanceData {
             record["s"]  = sleepH == null ? null : metricText(sleepH) + "h";
         }
 
+        // Today's place against the usual, for the strip under the glance.
+        var p = position(summary, finding == null ? "recovery" : finding.get("metric"));
+        if (p != null) { record["p"] = p; }
+
         return record;
     }
 
@@ -81,9 +85,20 @@ module GlanceData {
 
         var first = (findings as Array)[0];
         if (first == null || !(first instanceof Dictionary)) { return null; }
-        var headline = (first as Dictionary).get("headline");
-        if (headline == null || !(headline instanceof String)) { return null; }
+        // A lite 3.0.0 watch gets no headline, only the short line.
+        var line = (first as Dictionary).get("short");
+        if (line == null) { line = (first as Dictionary).get("headline"); }
+        if (line == null || !(line instanceof String)) { return null; }
         return first as Dictionary;
+    }
+
+    function position(summary as Dictionary, key) as Number or Null {
+        var usual = summary.get("usual");
+        if (!(usual instanceof Dictionary) || !(key instanceof String)) { return null; }
+        var list = (usual as Dictionary).get(key as String);
+        if (!(list instanceof Array) || (list as Array).size() < 2) { return null; }
+        var today = (list as Array)[(list as Array).size() - 1];
+        return today instanceof Number ? today : null;
     }
 
     function stateOf(summary as Dictionary, key as String) as String or Null {

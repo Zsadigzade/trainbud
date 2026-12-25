@@ -120,6 +120,14 @@ describe("the glance draws what it should", () => {
     assert.match(functionBody(app, "loadCachedSummary"), /GlanceData\.write\(/);
   });
 
+  it("shows a finding that has no headline: a lite 3.0.0 watch gets only its short line", () => {
+    assert.doesNotMatch(
+      functionBody(glanceData, "topFinding"),
+      /headline == null/,
+      "topFinding drops a finding without a headline, which is every finding on the fr55",
+    );
+  });
+
   it("keeps the record writer out of the glance scope", () => {
     const raw = read("GlanceData.mc");
     assert.doesNotMatch(

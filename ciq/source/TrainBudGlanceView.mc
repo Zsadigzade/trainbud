@@ -148,8 +148,19 @@ class TrainBudGlanceView extends WatchUi.GlanceView {
             }
         }
 
-        var top = blockTop(height, titleH + bodyH);
+        // The strip only where there is room for it.
+        var position = record == null ? null : record.get("p");
+        var stripH = position instanceof Number && height >= titleH + bodyH + STRIP_H ? STRIP_H : 0;
+
+        var top = blockTop(height, titleH + bodyH + stripH);
         var left = blockLeft(dc, top, titleH);
+
+        if (stripH > 0) {
+            var tone = record.get(findingText != null ? "fc" : "rc");
+            drawStrip(dc, left, top + titleH + bodyH + (STRIP_H / 2), position as Number,
+                tone instanceof Number ? tone as Number : Graphics.COLOR_WHITE);
+        }
+
 
         // The title is drawn whatever the record holds, so a missing or
         // malformed record still leaves the strip naming the app.
@@ -212,6 +223,21 @@ class TrainBudGlanceView extends WatchUi.GlanceView {
         }
 
         drawMetric(dc, sleepX, rowY, sleepLabel, sleepText, Graphics.COLOR_WHITE);
+    }
+
+    private const STRIP_H = 10;
+
+    // Ui.strip in small: the glance scope has no other modules.
+    private function drawStrip(dc as Dc, x as Number, y as Number, position as Number, color as Number) as Void {
+        var w = rightLimit(dc, y) - x - 6;
+        if (w > dc.getWidth() / 2) { w = dc.getWidth() / 2; }
+        var oneBit = _sub != null;
+        dc.setColor(oneBit ? Graphics.COLOR_WHITE : 0x5555AA, Graphics.COLOR_TRANSPARENT);
+        dc.fillRectangle(x, y, w, 1);
+        dc.setColor(oneBit ? Graphics.COLOR_WHITE : 0x5555FF, Graphics.COLOR_TRANSPARENT);
+        dc.drawRoundedRectangle(x + w / 3, y - 2, w / 3, 5, 2);
+        dc.setColor(oneBit ? Graphics.COLOR_WHITE : color, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(x + (w * (position + 100)) / 200, y, 4);
     }
 
     private const METRICS_ROW            = 0;
