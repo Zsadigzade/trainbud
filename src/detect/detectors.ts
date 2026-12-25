@@ -299,7 +299,10 @@ const CHRONIC_DAYS = 28;
  */
 const MIN_CHRONIC_COVERAGE_DAYS = 21;
 
-export function detectLoadRatio(input: DetectorInput): Finding | null {
+/** Acute against chronic TRIMP, or null when the record cannot carry the comparison. */
+export function loadRatio(
+  input: DetectorInput
+): { ratio: number; acute: number; chronicWeekly: number } | null {
   const profile = estimateHrProfile(
     input.series("resting_hr", CHRONIC_DAYS),
     input.series("max_hr", CHRONIC_DAYS)
@@ -338,7 +341,17 @@ export function detectLoadRatio(input: DetectorInput): Finding | null {
     return null;
   }
 
-  const ratio = round(acute / chronicWeekly, 2);
+  return { ratio: round(acute / chronicWeekly, 2), acute, chronicWeekly };
+}
+
+export function detectLoadRatio(input: DetectorInput): Finding | null {
+  const load = loadRatio(input);
+  if (!load) {
+    return null;
+  }
+
+  const { ratio, acute, chronicWeekly } = load;
+  const today = input.now.startOf("day");
   const rule = rulesOf(input).load;
 
   if (ratio <= rule.high && ratio >= rule.low) {
