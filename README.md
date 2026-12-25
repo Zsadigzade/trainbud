@@ -149,7 +149,7 @@ View recovery, sleep, activity, stress, and VO2 max on your Garmin watch via a C
    trainbud serve
    cloudflared tunnel --url http://127.0.0.1:3847
    ```
-2. Build and sideload the widget — see [ciq/README.md](./ciq/README.md)
+2. Install TrainBud from the [Connect IQ store](https://apps.garmin.com/apps/303bda81-2851-44b3-8550-a6fa5923f427), or build and sideload it — see [ciq/README.md](./ciq/README.md)
 3. In **Garmin Connect Mobile** → Connect IQ → TrainBud settings, set:
    - **Server URL** — your tunnel URL (e.g. `https://abc.trycloudflare.com`)
 4. Open the widget on your watch — it shows a pairing code. Approve it in the dashboard (`/dashboard?token=YOUR_API_KEY`) to complete setup. The dashboard swaps that token for a session cookie and drops it from the URL, so the address bar is safe to screenshot afterwards.
