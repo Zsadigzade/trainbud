@@ -79,6 +79,18 @@ describe("the last seven days", () => {
     assert.doesNotMatch(page(0), /7 days before|class="bars"/);
     assert.match(page(3), /7 days before/);
   });
+  it("explains the band and the dots only when some row has them", () => {
+    const data = getDashboardData();
+    const row = data.scale[0]!;
+    const page = (more: Partial<typeof row>) => renderToday({ ...data, scale: [{ ...row, ...more }] });
+    const empty = page({ value: null, positions: null });
+    assert.doesNotMatch(empty, /shaded band|Tap a row/);
+    const learning = page({ value: "82", positions: null });
+    assert.doesNotMatch(learning, /shaded band/);
+    assert.match(learning, /Tap a row for 30 days/);
+    const known = page({ value: "82", positions: [0] });
+    assert.match(known, /shaded band/);
+  });
 });
 
 describe("the answer length field", () => {

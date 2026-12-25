@@ -121,6 +121,17 @@ function opened(row: ScaleRow, sleepMoved: string[]): string {
   ${dayTable(row.label, row.trend, row.key)}`;
 }
 
+// Only what the rows really show: there is no band before a usual, and nothing to open before a first value.
+function legend(rows: ScaleRow[]): string {
+  const text = [
+    rows.some((row) => row.positions) ? "The shaded band is where you are on most days. Small dots are the six days before." : "",
+    rows.some((row) => row.value !== null) ? "Tap a row for 30 days." : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  return text ? `<p class="quiet gap">${text}</p>` : "";
+}
+
 function metric(row: ScaleRow, sleepMoved: string[]): string {
   const note = row.note === row.learning ? "" : row.note;
   return `<details class="metric" name="metric" data-key="${row.key}"><summary>
@@ -205,7 +216,7 @@ export function renderToday(data: DashboardData): string {
     <section class="scale" aria-label="Today against your usual" data-live="scale">
       <div class="scale-head" aria-hidden="true"><div><span>lower</span><span>your usual</span><span>higher</span></div></div>
       ${data.scale.map((row) => metric(row, data.sleepMoved)).join("")}
-      <p class="quiet gap">The shaded band is where you are on most days. Small dots are the six days before. Tap a row for 30 days.</p>
+      ${legend(data.scale)}
     </section>
   </div>
   <div class="side">

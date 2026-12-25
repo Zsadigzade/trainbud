@@ -246,7 +246,13 @@ describe("the week before", () => {
     assert.deepEqual(before(review(0, null)), ["no data", "no data", "no data", "no data"]);
   });
 
+  it("leaves the sleep sentence out when the warning above already says how short the nights were", () => {
+    const short = { ...review(3, 7), sleep: { debtHours: 8.3 } } as unknown as WeekReview;
+    assert.match(weekView(short).sleepDebt ?? "", /8\.3 h less/);
+    assert.equal(weekView(short, true).sleepDebt, null);
+  });
+
   it("keeps a real zero when the week was recorded", () => {
-    assert.deepEqual(before(review(0, 7)), ["0", "0 min", "0", "7 h"]);
+    assert.deepEqual(before(review(0, 7)), ["0", "0 min", "0", "7.0 h"]);
   });
 });

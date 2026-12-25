@@ -346,14 +346,16 @@ export function coverageText(
   return { ...shown, title: "Everything is at your usual", line: "Compared with your last 28 days." };
 }
 
-export function weekView(review: WeekReview): DashboardWeek {
+/** `debtSaid`: a sleep finding, shown or muted, already counts the short hours its own way. */
+export function weekView(review: WeekReview, debtSaid = false): DashboardWeek {
   const end = DateTime.fromISO(review.end);
   const days = review.dayMinutes.map((minutes, index) => {
     const day = end.minus({ days: review.dayMinutes.length - 1 - index });
     return { name: day.setLocale("en").toFormat("cccc"), letter: review.dayLetters.charAt(index), minutes };
   });
 
-  const cell = (value: number | null, unit: string) => (value === null ? "no data" : `${value}${unit}`);
+  const cell = (value: number | null, unit: string) =>
+    value === null ? "no data" : `${unit === " h" ? value.toFixed(1) : value}${unit}`;
   const load = review.metrics.find((metric) => metric.key === "load") ?? null;
   // A week with no session and no measured day was not recorded: its sessions, time and load are gaps, not zeros.
   const gap = (side: "current" | "previous", sessions: number) =>
@@ -386,7 +388,7 @@ export function weekView(review: WeekReview): DashboardWeek {
       }),
     ],
     forecast: forecastSentence(review.forecast),
-    sleepDebt: sleepDebtSentence(review.sleep.debtHours),
+    sleepDebt: debtSaid ? null : sleepDebtSentence(review.sleep.debtHours),
   };
 }
 
@@ -445,7 +447,10 @@ export function getDashboardData(publicUrl?: string): DashboardData {
       ...findingView(finding),
       reason: finding.mutedBy.text,
     })),
-    week: weekView(buildWeekReview(input)),
+    week: weekView(
+      buildWeekReview(input),
+      [...detection.findings, ...detection.muted].some((finding) => finding.kind === "sleep_debt")
+    ),
     race: race ? raceSentence(race) : null,
     usage: {
       month: monthToDateSpend(),
