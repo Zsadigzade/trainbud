@@ -22,7 +22,7 @@
     <string id="TodayGathering">Learning your usual</string>
     <string id="TodayGatheringDays">$1$ of 14 days</string>
     <string id="TodayNothing">All normal</string>
-    <string id="TodayNothingHint">Sleep, heart rate and load are at your usual</string>
+    <string id="TodayNothingHint">No warning for sleep, heart rate or load</string>
     <string id="FindingsMore">$1$ more</string>
     <string id="FindingWhy">Why</string>
     <string id="MuteHint">$1$ to mute 3 days</string>
@@ -75,7 +75,7 @@
 
     <!-- Pairing -->
     <string id="PairingTitle">Pair watch</string>
-    <string id="PairingInstructions">Type this code in your dashboard</string>
+    <string id="PairingInstructions">Approve this code in your dashboard</string>
     <string id="PairingLeft">$1$:$2$ left</string>
 
     <!-- Failures. Five products have no touch screen: the verb is chosen at runtime. -->
