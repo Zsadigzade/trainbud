@@ -160,6 +160,10 @@ than two hours old it says so. Open it and tap or swipe to cycle through the car
 switched on in the dashboard. The watch calls `GET /api/watch` — a compact JSON summary, not
 the full MCP protocol.
 
+A 3.0.0 watch also gets **your usual**: for recovery, sleep, stress, resting HR, HRV and training
+load, where today and the six days before sit against your own median of the 28 days before (at
+least 14 of them). Older watches get the same answer as before.
+
 On the Today card, **START (or tap) opens a finding to the rule it fired on** — "Each of the
 last 3 days was at least 3 bpm and 2 deviations above your 28-day median of 48 bpm" — and from
 there it can be **muted for three days** (`POST /api/mute`). The Sleep card names what moved
