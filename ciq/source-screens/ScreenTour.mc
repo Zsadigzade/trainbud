@@ -57,7 +57,14 @@ module ScreenTour {
     const MUTE_CONFIRM     = 29;  // "Mute 3 days?"
     const MUTE_ERROR       = 30;  // the mute request did not reach the server
     const SLEEP_MOVED      = 31;  // the Sleep card with what moved last night
-    const STATE_COUNT      = 32;
+    const TODAY_NORMAL     = 32;
+    const ASK_CHOOSE       = 33;
+    const INSIGHT_OLD      = 34;  // the *_OLD states: a server older than the 3.0.0 fields
+    const SLEEP_OLD        = 35;
+    const OVERVIEW_OLD     = 36;
+    const TODAY_OLD        = 37;
+    const WEEK_OLD         = 38;
+    const STATE_COUNT      = 39;
 
     // Where the tour currently is. A module variable rather than a field on the
     // app, so the app carries none of this in a build a user can install.
@@ -131,7 +138,9 @@ module ScreenTour {
             "ask-timeout", "insight", "insight-no-key", "overview",
             "recovery", "sleep", "activity", "stress", "today-cold-start",
             "week", "week-cold-start", "week-race-week", "ask-budget",
-            "finding-why", "mute-confirm", "mute-error", "sleep-moved"
+            "finding-why", "mute-confirm", "mute-error", "sleep-moved",
+            "today-normal", "ask-choose", "insight-old-server", "sleep-old-server",
+            "overview-old-server", "today-old-server", "week-old-server"
         ];
         if (i < 0 || i >= names.size()) { return "?"; }
         return names[i] as String;
@@ -232,6 +241,8 @@ module ScreenTour {
         // simulator being unreliable, which it is often enough to be a
         // convincing explanation for a real bug.
         var summary = sampleSummary(index != ASK_NO_KEY && index != INSIGHT_NO_KEY);
+        if (index >= INSIGHT_OLD) { oldServer(summary); }
+        if (index == TODAY_NORMAL) { summary.put("findings", []); }
 
         // A week that cannot be compared yet, which is what the first fortnight
         // after install looks like.
@@ -271,6 +282,11 @@ module ScreenTour {
         }
         if (index == SLEEP_MOVED) { app.setCardById(Cards.SLEEP); return; }
 
+        if (index == TODAY_NORMAL || index == TODAY_OLD) { app.setCardById(Cards.TODAY); return; }
+        if (index == INSIGHT_OLD)  { app.setCardById(Cards.AI_INSIGHT); return; }
+        if (index == SLEEP_OLD)    { app.setCardById(Cards.SLEEP);      return; }
+        if (index == OVERVIEW_OLD) { app.setCardById(Cards.OVERVIEW);   return; }
+        if (index == WEEK_OLD)     { app.setCardById(Cards.WEEK);       return; }
         if (index == TODAY)      { app.setCardById(Cards.TODAY); return; }
         if (index == TODAY_COLD) { app.setCardById(Cards.TODAY); return; }
         if (index == WEEK || index == WEEK_COLD || index == WEEK_RACE) {
@@ -299,6 +315,11 @@ module ScreenTour {
         }
 
         if (index == ASK_MENU || index == ASK_NO_KEY) { return; }
+
+        if (index == ASK_CHOOSE) {
+            app.setPromptState("choose", null, null, Fail.NONE, null);
+            return;
+        }
 
         if (index == ASK_THINKING) {
             app.setPromptState("waiting", null, null, Fail.NONE, null);
@@ -334,6 +355,23 @@ module ScreenTour {
         }
     }
 
+    /** What a server without the 3.0.0 fields sends. */
+    function oldServer(summary as Dictionary) as Void {
+        summary.remove("usual");
+        var findings = summary.get("findings") as Array;
+        for (var i = 0; i < findings.size(); i += 1) {
+            var finding = findings[i] as Dictionary;
+            finding.remove("metric");
+            finding.remove("label");
+            finding.remove("value");
+            finding.remove("detail");
+        }
+        (summary.get("week") as Dictionary).remove("days_min");
+        (summary.get("week") as Dictionary).remove("day_letters");
+        (summary.get("activity") as Dictionary).remove("when");
+        (summary.get("activity") as Dictionary).remove("distance_display");
+    }
+
     /** A payload shaped exactly like /api/watch, with the longest plausible
         values rather than the tidiest: a clipped screen is only visible when
         something is long enough to clip. */
@@ -350,7 +388,7 @@ module ScreenTour {
                 "stress"   => 41,
                 "vo2max"   => 48
             },
-            "recovery" => { "score" => 62, "label" => "Ready", "resting_hr" => 48, "max_hr" => 178 },
+            "recovery" => { "score" => 62, "label" => "Light", "resting_hr" => 48, "max_hr" => 178 },
             "sleep"    => { "hours" => 6.3, "score" => 71, "label" => "Fair" },
             "stress"   => { "avg" => 41, "label" => "Moderate" },
             "vo2max"   => { "value" => 48, "trend" => "steady" },
@@ -358,18 +396,25 @@ module ScreenTour {
             "activity" => {
                 "name" => "Evening Threshold Intervals",
                 "duration_min" => 62,
-                "distance_km" => 12.4
+                "distance_km" => 12.4,
+                "distance_display" => "12.40 km",
+                "avg_hr" => 154,
+                "when" => "Yesterday"
             },
             "coverage" => { "days" => 86, "ready" => true },
             "findings" => [
                 { "kind" => "rhr_elevated", "severity" => "warn",
                   "headline" => "Resting HR 4 bpm above your 30-day median for 3 days",
                   "short" => "RHR +4 bpm",
-                  "why" => "Each of the last 3 days was at least 3 bpm and 2 deviations above your 28-day median of 48 bpm." },
+                  "why" => "Each of the last 3 days was at least 3 bpm and 2 deviations above your 28-day median of 48 bpm.",
+                  "metric" => "resting_hr", "label" => "Resting HR", "value" => "+4 bpm",
+                  "detail" => "above usual for 3 days" },
                 { "kind" => "sleep_debt", "severity" => "notice",
                   "headline" => "Sleep 1.2h below your average across the last week",
                   "short" => "Sleep -1.2h",
-                  "why" => "Nights short of your usual 7.2 h, less your normal spread, added up to 3 h or more over 7 nights." }
+                  "why" => "Nights short of your usual 7.2 h, less your normal spread, added up to 3 h or more over 7 nights.",
+                  "metric" => "sleep", "label" => "Sleep debt", "value" => "-3.4 h",
+                  "detail" => "short of your usual over 7 nights" }
             ],
             "race" => null,
             "week" => {
@@ -383,6 +428,8 @@ module ScreenTour {
                 "forecast_ratio"    => 1.62,
                 "forecast_verdict"  => "spike_ahead",
                 "ready"             => true,
+                "days_min"          => [0, 45, 62, 0, 90, 0, 15],
+                "day_letters"       => "FSSMTWT",
                 "headline"          => "4 sessions this week. Load up 34, Sleep down 1.1h versus last week."
             },
             "prompts" => [
@@ -405,7 +452,15 @@ module ScreenTour {
                 "recovery"   => "caution",
                 "sleep"      => "hard",
                 "stress"     => "caution",
-                "resting_hr" => "unknown"
+                "resting_hr" => "hard"
+            },
+            "usual" => {
+                "recovery"   => ["8 below usual", 20, 14, -5, 8, -14, -26, -30],
+                "sleep"      => ["0.9 h below usual", 10, -20, 14, -34, -22, -60, -52],
+                "stress"     => ["6 above usual", -10, 4, -18, 8, 20, 12, 30],
+                "resting_hr" => ["4 bpm above usual", 4, -10, 12, 22, 58, 66, 74],
+                "hrv"        => ["at your usual", 0, 8, -17, 8, 0, -8, 0],
+                "load"       => ["1.6x your usual", null, null, null, null, null, null, 66]
             },
             // No "display" block on purpose. The carousel it would carry is
             // identical to Cards.defaultOrder(), so the app falls back to the

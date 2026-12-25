@@ -54,7 +54,9 @@ $StateNames = @(
     "ask-timeout", "insight", "insight-no-key", "overview",
     "recovery", "sleep", "activity", "stress", "today-cold-start",
     "week", "week-cold-start", "week-race-week", "ask-budget",
-    "finding-why", "mute-confirm", "mute-error", "sleep-moved"
+    "finding-why", "mute-confirm", "mute-error", "sleep-moved",
+    "today-normal", "ask-choose", "insight-old-server", "sleep-old-server",
+    "overview-old-server", "today-old-server", "week-old-server"
 )
 if ($Count -le 0) { $Count = $StateNames.Count }
 
