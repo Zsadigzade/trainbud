@@ -170,6 +170,16 @@ function Get-Fingerprint([System.Drawing.Bitmap]$bmp) {
     return $hash
 }
 
+# A step is a change in the top third, where the counter is. The pairing
+# countdown ticks further down and hid lost keypresses from a whole-face compare.
+function Get-TopPrint([System.Drawing.Bitmap]$bmp) {
+    $band = New-Object System.Drawing.Rectangle 0, 0, $bmp.Width, ([int]($bmp.Height * 0.35))
+    $top = $bmp.Clone($band, $bmp.PixelFormat)
+    $hash = Get-Fingerprint $top
+    $top.Dispose()
+    return $hash
+}
+
 $prints = @{}
 $repeats = @()
 
@@ -189,6 +199,7 @@ for ($i = 0; $i -lt $Count; $i++) {
         $prints[$print] = $name
         Write-Host ("  {0:d2} {1,-20} captured" -f $i, $name) -ForegroundColor Green
     }
+    $before = Get-TopPrint $bmp
     $bmp.Dispose()
 
     if ($i -eq $Count - 1) { break }
@@ -204,7 +215,6 @@ for ($i = 0; $i -lt $Count; $i++) {
     #
     # So: press, look, press again if nothing moved. The on-screen "n/23" from
     # ScreenTour is the independent check that this did not overshoot.
-    $before = $print
     $landed = $false
     for ($try = 0; $try -lt 4 -and -not $landed; $try++) {
         [ShotWin]::SetForegroundWindow($hwnd) | Out-Null
@@ -213,7 +223,7 @@ for ($i = 0; $i -lt $Count; $i++) {
         Start-Sleep -Milliseconds $SettleMs
 
         $check = Get-SimBitmap
-        $after = Get-Fingerprint $check
+        $after = Get-TopPrint $check
         $check.Dispose()
         if ($after -ne $before) { $landed = $true }
         elseif ($try -eq 3) {

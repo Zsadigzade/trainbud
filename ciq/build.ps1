@@ -100,7 +100,9 @@ if ($Package) {
     }
     elseif ($NoGlance) { $Suffix += "-noglance" }
     $OutPath = Join-Path $CiqRoot "bin\TrainBud$Suffix.prg"
-    & (Join-Path $SdkBin "monkeyc.bat") -f $JungleArg -o $OutPath -y $KeyPath -d $Device -w
+    # The tour carries every state's sample data: a debug build of it runs the fr55 out of memory.
+    $Release = @(); if ($Screens) { $Release = @("-r") }
+    & (Join-Path $SdkBin "monkeyc.bat") -f $JungleArg -o $OutPath -y $KeyPath -d $Device -w @Release
 }
 Pop-Location
 
