@@ -94,6 +94,7 @@ legend { font-weight: 600; margin-bottom: 0.35rem; }
 .order li:last-child { border-bottom: 1px solid var(--line); }
 .order .grow { flex: 1 1 8rem; min-width: 0; }
 .order .prompt-text { flex-basis: 16rem; }
+@media (max-width: 37.49rem) { .order .prompt-text { flex-basis: 100%; } .order .count { margin-right: auto; } }
 .order button { width: var(--target); padding: 0; }
 .count { font-variant-numeric: tabular-nums; white-space: nowrap; }
 

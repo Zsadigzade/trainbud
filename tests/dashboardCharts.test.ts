@@ -181,5 +181,6 @@ describe("column chart", () => {
     );
     const labels = [...svg.matchAll(/<text[^>]*font-size="11"[^>]*>([^<]*)</g)].map((m) => m[1]);
     assert.deepEqual(labels, ["$9"]);
+    assert.equal(svg.match(/\$9</g)?.length, 2, "once as the label and once as the bar's title");
   });
 });

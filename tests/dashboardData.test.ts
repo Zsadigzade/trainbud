@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { DateTime } from "luxon";
-import { buildScale, coverageText, scaleRow } from "../src/dashboardData.js";
+import { buildScale, coverageText, scaleRow, weekView } from "../src/dashboardData.js";
+import type { WeekReview } from "../src/detect/week.js";
 import {
   findingText,
   forecastSentence,
@@ -217,5 +218,35 @@ describe("the scale", () => {
     const full = rows((kind, back) => (back > 20 ? null : (usual[kind] ?? null)));
     assert.equal(full["load"]?.learning, null);
     assert.equal(rows(() => null)["load"]?.learning, null);
+  });
+});
+
+describe("the week before", () => {
+  const review = (previousSessions: number, sleep: number | null) =>
+    ({
+      end: "2026-09-30",
+      ready: false,
+      headline: "",
+      sessions: 3,
+      previousSessions,
+      movingMinutes: 100,
+      previousMovingMinutes: previousSessions * 30,
+      dayMinutes: [0, 0, 0, 0, 0, 0, 0],
+      dayLetters: "TFSSMTW",
+      metrics: [
+        { key: "load", label: "Load", unit: " TRIMP", current: 270, previous: 0 },
+        { key: "sleep", label: "Sleep", unit: " h", current: 7, previous: sleep },
+      ],
+      forecast: { projectedRatio: null },
+      sleep: { debtHours: null },
+    }) as unknown as WeekReview;
+  const before = (r: WeekReview) => weekView(r).rows.map((row) => row.previous);
+
+  it("shows a week with nothing recorded as no data, never as zeros", () => {
+    assert.deepEqual(before(review(0, null)), ["no data", "no data", "no data", "no data"]);
+  });
+
+  it("keeps a real zero when the week was recorded", () => {
+    assert.deepEqual(before(review(0, 7)), ["0", "0 min", "0", "7 h"]);
   });
 });

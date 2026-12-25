@@ -177,7 +177,6 @@ export function columnChart(points: ColumnPoint[], options: ColumnChartOptions):
   return `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img"
      aria-label="${escapeXml(options.label)}" preserveAspectRatio="none">
   <line x1="${padLeft}" x2="${width - padRight}" y1="${padTop + plotHeight}" y2="${padTop + plotHeight}" stroke="${CHART_COLORS.grid}" stroke-width="1"/>
-  <text x="4" y="${padTop + 4}" fill="${CHART_COLORS.muted}" font-size="10">${escapeXml(format(maxValue))}</text>
   ${bars}
   <text x="${peakX}" y="${peakY}" text-anchor="middle" fill="${CHART_COLORS.ink}" font-size="11">${escapeXml(format(maxValue))}</text>
 </svg>`;

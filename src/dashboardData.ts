@@ -355,20 +355,34 @@ export function weekView(review: WeekReview): DashboardWeek {
 
   const cell = (value: number | null, unit: string) => (value === null ? "no data" : `${value}${unit}`);
   const load = review.metrics.find((metric) => metric.key === "load") ?? null;
+  // A week with no session and no measured day was not recorded: its sessions, time and load are gaps, not zeros.
+  const gap = (side: "current" | "previous", sessions: number) =>
+    !sessions && review.metrics.every((metric) => metric.key === "load" || metric[side] === null);
+  const noCurrent = gap("current", review.sessions);
+  const noPrevious = gap("previous", review.previousSessions);
 
   return {
     sentence: review.ready ? sessionsSentence(review.movingMinutes, review.sessions, load) : review.headline,
     days,
     rows: [
-      { label: "Sessions", current: String(review.sessions), previous: String(review.previousSessions) },
+      {
+        label: "Sessions",
+        current: noCurrent ? "no data" : String(review.sessions),
+        previous: noPrevious ? "no data" : String(review.previousSessions),
+      },
       {
         label: "Training time",
-        current: duration(review.movingMinutes),
-        previous: duration(review.previousMovingMinutes),
+        current: noCurrent ? "no data" : duration(review.movingMinutes),
+        previous: noPrevious ? "no data" : duration(review.previousMovingMinutes),
       },
       ...review.metrics.map((metric) => {
         const unit = metric.unit === " TRIMP" || metric.unit === "TRIMP" ? "" : metric.unit;
-        return { label: metric.label, current: cell(metric.current, unit), previous: cell(metric.previous, unit) };
+        const isLoad = metric.key === "load";
+        return {
+          label: metric.label,
+          current: cell(isLoad && noCurrent ? null : metric.current, unit),
+          previous: cell(isLoad && noPrevious ? null : metric.previous, unit),
+        };
       }),
     ],
     forecast: forecastSentence(review.forecast),
