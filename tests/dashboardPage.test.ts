@@ -69,6 +69,14 @@ describe("the small pages and lines", () => {
   });
 });
 
+describe("the answer length field", () => {
+  it("is read by name, not through the form's own length", () => {
+    // form.length and form.elements.length are the number of controls, so a
+    // field called "length" is only reachable with namedItem.
+    assert.match(renderDashboard(), /namedItem\('length'\)\.value/);
+  });
+});
+
 describe("the voice page", () => {
   const page = renderVoicePage({ transcriptionConfigured: true, aiConfigured: false, name: "<Sam>", scriptNonce: "n0nce" });
 

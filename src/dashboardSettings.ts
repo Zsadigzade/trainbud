@@ -109,7 +109,7 @@ function youForm(profile: TrainBudProfile): string {
   const sports = ["running", "cycling", "swimming", "strength", "mixed"] as const;
   return `<form class="stack" id="profile-form">
     <label><span>Name</span><input type="text" name="displayName" maxlength="60" value="${escapeHtml(profile.displayName ?? "")}" placeholder="Optional"></label>
-    <div class="fields">
+    <div class="fields wide">
       <label><span>Units</span><select name="units">${options(profile.units, [["metric", "Kilometres, kilograms"], ["imperial", "Miles, pounds"]])}</select></label>
       <label><span>Main sport</span><select name="primarySport">${options(profile.primarySport ?? "", [["", "Not set"], ...sports.map((s) => [s, s.charAt(0).toUpperCase() + s.slice(1)] as const)])}</select></label>
       ${numberField("weeklySessions", "Sessions a week", profile.weeklyGoal.sessions, 0, 30)}
@@ -193,7 +193,7 @@ function aiForms(data: DashboardData): string {
   const { ai, budget } = data.profile;
   return `${keyForm("key-form", "anthropic_api_key", "Anthropic API key", "sk-ant-...", "Save key")}
   <form class="stack" id="ai-form">
-    <div class="fields">
+    <div class="fields wide">
       <label><span>Model</span><select name="model">${options(ai.model, MODELS.map(([id, label, hint]) => [id, hint ? `${label}, ${hint}` : label] as const))}</select></label>
       <label><span>Answer length</span><select name="length">${options(ai.length, [["short", "Short"], ["normal", "Normal"], ["detailed", "Detailed"]])}</select></label>
       <label><span>Tone</span><select name="tone">${options(ai.tone, [["direct", "Direct"], ["supportive", "Supportive"], ["technical", "Technical, names the metric"]])}</select></label>

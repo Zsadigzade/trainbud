@@ -69,6 +69,7 @@ thead th, thead td { border: 0; color: var(--muted); font-size: 0.8125rem; }
 /* Forms */
 label { display: block; }
 .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(9.5rem, 100%), 1fr)); gap: 0.9rem 1rem; }
+.fields.wide { grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr)); }
 .fields label > span, .stack label > span { display: block; font-size: 0.875rem; margin-bottom: 0.25rem; color: var(--muted); }
 .stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; max-width: 38rem; }
 .stack + .stack { margin-top: 1.75rem; }
@@ -92,6 +93,7 @@ legend { font-weight: 600; margin-bottom: 0.35rem; }
 .order li { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; border-top: 1px solid var(--line); padding: 0.3rem 0; }
 .order li:last-child { border-bottom: 1px solid var(--line); }
 .order .grow { flex: 1 1 8rem; min-width: 0; }
+.order .prompt-text { flex-basis: 16rem; }
 .order button { width: var(--target); padding: 0; }
 .count { font-variant-numeric: tabular-nums; white-space: nowrap; }
 

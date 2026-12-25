@@ -338,7 +338,7 @@ export const DASHBOARD_SCRIPT = `
       ai: {
         model: f.elements['model'].value,
         tone: f.elements['tone'].value,
-        length: f.elements['length'].value,
+        length: f.elements.namedItem('length').value,
         customPrompts: $$('.prompt-text', promptList).map(function (i) { return i.value.trim(); })
       },
       budget: { monthlyUsd: numberOrNull(f.elements['monthlyUsd']) }
