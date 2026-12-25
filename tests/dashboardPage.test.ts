@@ -2,6 +2,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { renderDashboard, renderPairError, renderPairSuccess } from "../src/dashboard.js";
 import { noteLine, remaining } from "../src/dashboardToday.js";
+import { renderVoicePage } from "../src/voicePage.js";
 
 const html = renderDashboard("https://a.example", "n0nce");
 const script = html.split('<script nonce="n0nce">')[1]?.split("</script>")[0] ?? "";
@@ -14,7 +15,7 @@ describe("the dashboard page", () => {
 
   it("has no inline handlers and loads nothing from outside", () => {
     assert.doesNotMatch(html, /<[^>]+\son[a-z]+=/);
-    assert.doesNotMatch(html, /<(script|link|img)[^>]+(src|href)=/);
+    assert.doesNotMatch(html, /<(script|link|img)[^>]+(src|href)="(?!data:)/);
     assert.doesNotMatch(script, /innerHTML/);
   });
 
@@ -65,5 +66,24 @@ describe("the small pages and lines", () => {
     });
     assert.equal(noteLine({ ...entry, kind: "race", mutes: ["*"] }).title, "Race: exam week, 14 Sep");
     assert.equal(noteLine({ ...entry, mutes: [] }).mutes, "");
+  });
+});
+
+describe("the voice page", () => {
+  const page = renderVoicePage({ transcriptionConfigured: true, aiConfigured: false, name: "<Sam>", scriptNonce: "n0nce" });
+
+  it("keeps its controls, its nonce and a script that parses", () => {
+    for (const id of ["talk", "hint", "transcript", "answer", "cost", "ios-note", "speak-day", "speak-insight", "stop-speaking", "repeat", "typed", "typed-input"]) {
+      assert.ok(page.includes(`id="${id}"`), id);
+    }
+    const code = page.split('<script nonce="n0nce">')[1]?.split("</script>")[0] ?? "";
+    assert.match(code, /TRANSCRIPTION_CONFIGURED = true/);
+    assert.doesNotThrow(() => new Function(code));
+  });
+
+  it("shares the header, escapes the name and says when there is no key", () => {
+    assert.match(page, /<a href="\/voice" aria-current="page">Ask<\/a>/);
+    assert.doesNotMatch(page, /<Sam>/);
+    assert.match(page, /No AI key yet/);
   });
 });

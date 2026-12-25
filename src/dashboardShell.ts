@@ -68,6 +68,8 @@ input[type=checkbox] { width: 1.25rem; height: 1.25rem; min-height: 0; accent-co
 
 const MARK = `<svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="M4.34 18a10 10 0 1 1 17.32 0" fill="none" stroke="#263248" stroke-width="2"/><path d="M6.57 5.34a10 10 0 0 1 12.86 0" fill="none" stroke="#465C82" stroke-width="5"/><circle cx="21.7" cy="8.1" r="3.4" fill="#E6EDF5"/></svg>`;
 
+const ICON = MARK.replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" ');
+
 export type PageName = "today" | "ask" | "watch" | "settings";
 
 /** `base` is empty on the dashboard itself, where the pages are hash links. */
@@ -89,6 +91,7 @@ export function htmlPage(title: string, css: string, body: string): string {
 <meta name="color-scheme" content="dark">
 <meta name="referrer" content="no-referrer">
 <title>${escapeHtml(title)}</title>
+<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(ICON)}">
 <style>${BASE_CSS}${css}</style>
 </head>
 <body>
