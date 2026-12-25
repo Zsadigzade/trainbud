@@ -159,7 +159,7 @@ function round(value: number, places = 1): number {
  * stored row is the night BEFORE last, and calling that "last night" is the same
  * fault this project has already fixed once on the watch.
  */
-export function nightLabel(date: string | null, today = DateTime.local()): string {
+export function nightLabel(date: string | null, today: DateTime = DateTime.local()): string {
   if (date === null) {
     return "Last night";
   }

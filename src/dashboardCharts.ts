@@ -83,7 +83,7 @@ function emptyChart(width: number, height: number, message: string): string {
  * data. Plotting it by index puts a three-week gap and a one-day gap the same
  * distance apart.
  */
-export function densify(points: SeriesPoint[], days: number, today = DateTime.local()): SeriesPoint[] {
+export function densify(points: SeriesPoint[], days: number, today: DateTime = DateTime.local()): SeriesPoint[] {
   const byDate = new Map<string, number | null>();
   for (const point of points) {
     byDate.set(point.date, point.value);
@@ -98,11 +98,6 @@ export function densify(points: SeriesPoint[], days: number, today = DateTime.lo
     }
   }
   return out;
-}
-
-interface Scale {
-  min: number;
-  max: number;
 }
 
 export interface ColumnPoint {
