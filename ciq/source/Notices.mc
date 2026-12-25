@@ -176,7 +176,12 @@ module Notices {
         var left = Ui.max(0, expires - Time.now().value());
         // Beside a round window the words need the room of the progress strip.
         var bottom = Ui.floor();
-        if (!Ui.mono) { bottom = Ui.rimProgress(dc, left.toFloat() / app.getPairTtl(), Ui.WHITE); }
+        // The code is the widest number there is: lower, so that the window's bezel cuts no digit.
+        if (Ui.mono) {
+            top += 6;
+        } else {
+            bottom = Ui.rimProgress(dc, left.toFloat() / app.getPairTtl(), Ui.WHITE);
+        }
         var parts = code.length() == 6
             ? [code.substring(0, 2), "", code.substring(2, 4), "", code.substring(4, 6), ""]
             : [code, ""];
