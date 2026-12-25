@@ -4,9 +4,11 @@ import { DateTime } from "luxon";
 import {
   columnChart,
   densify,
-  dumbbellChart,
-  lineChart,
+  strip,
+  trendChart,
+  weekBars,
   type SeriesPoint,
+  type TrendOptions,
 } from "../src/dashboardCharts.js";
 
 /** Count of subpaths in a `d` attribute — one per unbroken run of measurements. */
@@ -15,32 +17,29 @@ function subpaths(svg: string): number {
   return match ? (match[1]?.match(/M/g)?.length ?? 0) : 0;
 }
 
+function trend(values: (number | null)[], more: Partial<TrendOptions> = {}): string {
+  const points: SeriesPoint[] = values.map((value, i) => ({ date: `2026-09-${String(i + 1).padStart(2, "0")}`, value }));
+  return trendChart({ points, median: null, spread: null, unit: " bpm", places: 0, state: "unknown", label: "Resting HR", ...more });
+}
+
 describe("a missing day is a gap, not a zero", () => {
   it("breaks the line where the watch was not worn", () => {
     // The whole point. A line drawn straight across four unrecorded days is a
     // measurement the chart invented, and it looks exactly like real data.
-    const points: SeriesPoint[] = [
-      { date: "2026-09-01", value: 50 },
-      { date: "2026-09-02", value: 51 },
-      { date: "2026-09-03", value: null },
-      { date: "2026-09-04", value: null },
-      { date: "2026-09-05", value: 55 },
-    ];
-    assert.equal(subpaths(lineChart(points, { label: "Resting HR" })), 2);
+    assert.equal(subpaths(trend([50, 51, null, null, 55])), 2);
   });
 
   it("draws one unbroken path when nothing is missing", () => {
-    const points: SeriesPoint[] = [
-      { date: "2026-09-01", value: 50 },
-      { date: "2026-09-02", value: 51 },
-      { date: "2026-09-03", value: 52 },
-    ];
-    assert.equal(subpaths(lineChart(points, { label: "Resting HR" })), 1);
+    assert.equal(subpaths(trend([50, 51, 52])), 1);
+  });
+
+  it("shows a day that stands alone between two gaps", () => {
+    assert.match(trend([50, null, 60, null, 55, 56]), /r="2"/);
   });
 
   it("says there is nothing rather than drawing an empty axis", () => {
     // An empty axis reads as "zero, every day".
-    const svg = lineChart([{ date: "2026-09-01", value: null }], { label: "Resting HR" });
+    const svg = trend([null]);
     assert.match(svg, /Nothing recorded yet/);
     assert.doesNotMatch(svg, / d="M/);
   });
@@ -66,52 +65,74 @@ describe("a missing day is a gap, not a zero", () => {
   });
 });
 
-describe("line chart geometry", () => {
+describe("trend chart", () => {
   it("survives a series where every value is identical", () => {
     // A flat series would otherwise divide by zero and stack every point on
     // one pixel with no readable axis.
-    const svg = lineChart(
-      [
-        { date: "2026-09-01", value: 50 },
-        { date: "2026-09-02", value: 50 },
-      ],
-      { label: "Resting HR" }
-    );
-    assert.doesNotMatch(svg, /NaN|Infinity/);
+    assert.doesNotMatch(trend([50, 50]), /NaN|Infinity/);
   });
 
-  it("draws the personal baseline when given one", () => {
-    const svg = lineChart([{ date: "2026-09-01", value: 50 }], {
-      label: "Resting HR",
-      baseline: { value: 48, label: "your 30-day median" },
-    });
-    assert.match(svg, /stroke-dasharray/);
-    assert.match(svg, /your 30-day median/);
+  it("draws the band of the usual only when there is one", () => {
+    assert.doesNotMatch(trend([50, 52]), /<rect/);
+    assert.match(trend([50, 52], { median: 48, spread: 2 }), /<rect/);
   });
 
-  it("labels the last value and no others", () => {
-    // Direct labels work because they are sparing.
-    const svg = lineChart(
-      [
-        { date: "2026-09-01", value: 50 },
-        { date: "2026-09-02", value: 60 },
-        { date: "2026-09-03", value: 70 },
-      ],
-      { label: "Resting HR", unit: " bpm" }
-    );
-    // Counted as rendered labels, not as occurrences of the string: the value
-    // also appears inside the dot's <title>, which is the hover tooltip and is
-    // supposed to be there.
-    const labels = [...svg.matchAll(/<text[^>]*font-size="11"[^>]*>([^<]*)</g)].map((m) => m[1]);
-    assert.deepEqual(labels, ["70 bpm"]);
+  it("names the usual when today is far from it", () => {
+    assert.match(trend([48, 60], { median: 48, spread: 2 }), />usual 48</);
+    assert.doesNotMatch(trend([48, 48], { median: 48, spread: 20 }), />usual 48</);
+  });
+
+  it("colours today's dot by its state and nothing else", () => {
+    assert.match(trend([50], { state: "hard" }), /r="5.5" fill="#E5484D"/);
+    assert.match(trend([50], { state: "unknown" }), /r="5.5" fill="#E6EDF5"/);
+  });
+
+  it("carries what the page script needs to read a day", () => {
+    const svg = trend([50, 51, 52]);
+    assert.match(svg, /data-x0="6" data-step="145"/);
+    assert.match(svg, /tabindex="0"/);
+    assert.match(svg, />1 Sep</);
+    assert.match(svg, />Today</);
   });
 
   it("escapes text rather than letting it close a tag", () => {
-    const svg = lineChart([{ date: "2026-09-01", value: 1 }], {
-      label: '</svg><script>alert(1)</script>',
-    });
-    assert.doesNotMatch(svg, /<script>/);
-    assert.match(svg, /&lt;script&gt;/);
+    assert.doesNotMatch(trend([50], { label: '"><script>x</script>' }), /<script>/);
+  });
+});
+
+describe("strip", () => {
+  const places = [-10, null, 5, 0, 12, 20, 62];
+
+  it("draws the six days before as small dots and today as the big one", () => {
+    const html = strip(places, "caution", "4 bpm above usual", "");
+    assert.equal(html.match(/<i /g)?.length, 5);
+    assert.match(html, /<b class="caution" style="--p:62"><\/b>/);
+  });
+
+  it("keeps an ungraded number in ink", () => {
+    assert.match(strip(places, "unknown", "at your usual", ""), /<b style="--p:62">/);
+  });
+
+  it("says why there is nothing to place", () => {
+    const html = strip(null, "unknown", "", "3 of 14 days");
+    assert.match(html, /<em>3 of 14 days<\/em>/);
+    assert.doesNotMatch(html, /<b|<i /);
+  });
+});
+
+describe("week bars", () => {
+  it("scales to the biggest day, marks today and says the minutes aloud", () => {
+    const html = weekBars([
+      { name: "Wednesday", letter: "W", minutes: 30 },
+      { name: "Thursday", letter: "T", minutes: 60 },
+    ]);
+    assert.match(html, /--h:50/);
+    assert.match(html, /class="today">60<i style="--h:100"/);
+    assert.match(html, /aria-label="Training minutes: Wednesday 30, Thursday 60"/);
+  });
+
+  it("draws a week without training without dividing by zero", () => {
+    assert.doesNotMatch(weekBars([{ name: "Monday", letter: "M", minutes: 0 }]), /NaN|Infinity/);
   });
 });
 
@@ -160,75 +181,5 @@ describe("column chart", () => {
     );
     const labels = [...svg.matchAll(/<text[^>]*font-size="11"[^>]*>([^<]*)</g)].map((m) => m[1]);
     assert.deepEqual(labels, ["$9"]);
-  });
-});
-
-describe("week-over-week dumbbell", () => {
-  it("gives a big relative change a longer bar than a small one", () => {
-    // The first version of this chart scaled each row from its own smaller
-    // value to its own larger one, so EVERY row drew the same length and the
-    // bar said nothing: a 4% move in sleep looked exactly like a 38% drop in
-    // load. Anchored at zero, length is the relative change -- the only
-    // comparison that means anything across metrics sharing no unit.
-    const svg = dumbbellChart([
-      { label: "Load", unit: "", current: 320, previous: 520 },
-      { label: "Sleep", unit: "h", current: 7.2, previous: 6.9 },
-    ]);
-    const circles = [...svg.matchAll(/<circle[^>]*cx="([\d.]+)"[^>]*><title>/g)].map((m) =>
-      Number(m[1])
-    );
-    assert.equal(circles.length, 4);
-    const loadSpan = Math.abs(circles[1]! - circles[0]!);
-    const sleepSpan = Math.abs(circles[3]! - circles[2]!);
-    assert.ok(
-      loadSpan > sleepSpan * 5,
-      `load moved 38% and sleep 4%, but the bars were ${loadSpan} and ${sleepSpan}`
-    );
-  });
-
-  it("carries a legend, because two marks must never rest on colour alone", () => {
-    const svg = dumbbellChart([{ label: "Load", unit: "", current: 1, previous: 2 }]);
-    assert.match(svg, /last week/);
-    assert.match(svg, /this week/);
-  });
-
-  it("skips a metric that has no comparison rather than treating null as zero", () => {
-    const svg = dumbbellChart([
-      { label: "Load", unit: "", current: 320, previous: null },
-      { label: "Sleep", unit: "h", current: 7.2, previous: 6.9 },
-    ]);
-    assert.doesNotMatch(svg, /Load/);
-    assert.match(svg, /Sleep/);
-  });
-
-  it("keeps both weeks visible when nothing changed", () => {
-    // With the ordinary marks, this week's 2px surface ring covers last week's
-    // dot exactly, and "no change" renders as "last week is missing" -- an
-    // absence drawn as a measurement, which is the one thing this codebase
-    // must never do.
-    const svg = dumbbellChart([{ label: "Sessions", unit: "", current: 1, previous: 1 }]);
-    assert.match(svg, /No change/);
-    const dataDots = [...svg.matchAll(/<circle[^>]*><title>/g)];
-    assert.equal(dataDots.length, 2);
-  });
-
-  it("leaves room for a long value label beside the dot at the end of the track", () => {
-    // "310 TRIMP" was drawn across this week's dot: the value is right-anchored
-    // at the chart edge, a fixed 46px was reserved for it, and the larger week's
-    // dot sits at the very end of the track.
-    const width = 320;
-    const svg = dumbbellChart([{ label: "Load", unit: " TRIMP", current: 310, previous: 134 }], { width });
-    const thisWeek = /<circle cx="([\d.]+)"[^>]*r="5"[^>]*><title>This week/.exec(svg);
-    assert.ok(thisWeek, "this week's dot not found");
-    const labelStart = width - "310 TRIMP".length * 6.3;
-    assert.ok(
-      Number(thisWeek[1]) + 5 + 4 <= labelStart,
-      `dot right edge ${Number(thisWeek[1]) + 5} runs into a label starting near ${labelStart}`
-    );
-  });
-
-  it("says so when there is nothing to compare at all", () => {
-    const svg = dumbbellChart([{ label: "Load", unit: "", current: null, previous: null }]);
-    assert.match(svg, /Not enough history/);
   });
 });

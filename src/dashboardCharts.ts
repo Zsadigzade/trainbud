@@ -1,4 +1,5 @@
 import { DateTime } from "luxon";
+import type { MetricState } from "./profile.js";
 
 // SECTION: Charts — inline SVG, no library, no CDN
 //
@@ -23,20 +24,20 @@ import { DateTime } from "luxon";
 
 /** Chart ink. Mirrors the CSS custom properties; SVG attributes cannot read them. */
 export const CHART_COLORS = {
-  surface: "#141C2E",
-  grid: "#22304A",
+  surface: "#0D1220",
+  grid: "#263248",
   ink: "#E6EDF5",
   muted: "#8FA3BD",
-  /** Single-series hue. Blue, the documented sequential default, stepped for a dark surface. */
-  series: "#3987E5",
+  /** Bars carry no state, so they are the band's edge and never a state colour. */
+  series: "#465C82",
+  band: "#1C2946",
   /**
    * Green is #4CD964, not the mint #3DDC84 it started as, because of a device
    * this file never renders on. The Forerunner 55 has an EIGHT-COLOUR palette
    * and Connect IQ snaps every colour to the nearest entry -- #3DDC84 lands on
    * CYAN, so "good" would reach that wrist as a colour carrying no meaning in
    * this system. One palette across the browser and the watch is worth more
-   * than the exact shade, so the shade moved. Contrast on the card surface is
-   * 9.2:1 either way.
+   * than the exact shade, so the shade moved.
    */
   good: "#4CD964",
   caution: "#F5A623",
@@ -68,7 +69,7 @@ function round(value: number, places = 2): number {
  * whole file exists to preserve.
  */
 function emptyChart(width: number, height: number, message: string): string {
-  return `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(message)}" preserveAspectRatio="none">
+  return `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(message)}">
   <text x="${width / 2}" y="${height / 2}" text-anchor="middle" dominant-baseline="middle"
         fill="${CHART_COLORS.muted}" font-size="13">${escapeXml(message)}</text>
 </svg>`;
@@ -102,125 +103,6 @@ export function densify(points: SeriesPoint[], days: number, today = DateTime.lo
 interface Scale {
   min: number;
   max: number;
-}
-
-/**
- * A y-range with headroom, never a zero-height one.
- *
- * A flat series (every value identical) would otherwise divide by zero and put
- * every point at the same pixel with no axis to read it against.
- */
-function scaleOf(values: number[], includeZero: boolean): Scale {
-  if (values.length === 0) {
-    return { min: 0, max: 1 };
-  }
-  let min = Math.min(...values);
-  let max = Math.max(...values);
-  if (includeZero) {
-    min = Math.min(0, min);
-    max = Math.max(0, max);
-  }
-  if (min === max) {
-    const pad = Math.abs(max) > 0 ? Math.abs(max) * 0.1 : 1;
-    return { min: min - pad, max: max + pad };
-  }
-  const pad = (max - min) * 0.12;
-  return { min: min - (includeZero && min === 0 ? 0 : pad), max: max + pad };
-}
-
-export interface LineChartOptions {
-  /** Names what is plotted; a single series needs no legend box. */
-  label: string;
-  unit?: string;
-  /** A reference line — this person's own median, drawn recessive. */
-  baseline?: { value: number; label: string } | null;
-  width?: number;
-  height?: number;
-  format?: (value: number) => string;
-}
-
-/**
- * A single series over time, with an optional personal baseline.
- *
- * Line rather than area: the question is "where is this going", and an area
- * fill implies a quantity accumulating under the curve, which a heart rate is
- * not.
- */
-export function lineChart(points: SeriesPoint[], options: LineChartOptions): string {
-  const width = options.width ?? 320;
-  const height = options.height ?? 110;
-  const padLeft = 34;
-  const padRight = 10;
-  const padTop = 10;
-  const padBottom = 18;
-
-  const measured = points.filter((p): p is { date: string; value: number } => p.value !== null);
-  if (measured.length === 0) {
-    return emptyChart(width, height, "Nothing recorded yet");
-  }
-
-  const format = options.format ?? ((value: number) => String(round(value, 1)));
-  const values = measured.map((p) => p.value);
-  if (options.baseline) {
-    values.push(options.baseline.value);
-  }
-  const scale = scaleOf(values, false);
-
-  const plotWidth = width - padLeft - padRight;
-  const plotHeight = height - padTop - padBottom;
-  const x = (index: number) =>
-    padLeft + (points.length <= 1 ? plotWidth / 2 : (index / (points.length - 1)) * plotWidth);
-  const y = (value: number) =>
-    padTop + plotHeight - ((value - scale.min) / (scale.max - scale.min)) * plotHeight;
-
-  // Break the path at every absence. `M` starts a new subpath, so an unworn
-  // week leaves a hole instead of a straight line pretending to be data.
-  const segments: string[] = [];
-  let open = false;
-  points.forEach((point, index) => {
-    if (point.value === null) {
-      open = false;
-      return;
-    }
-    segments.push(`${open ? "L" : "M"}${round(x(index))} ${round(y(point.value))}`);
-    open = true;
-  });
-
-  const last = [...points].reverse().find((p) => p.value !== null);
-  const lastIndex = last ? points.findIndex((p) => p.date === last.date) : -1;
-
-  const baselineMarkup = options.baseline
-    ? `<line x1="${padLeft}" x2="${width - padRight}" y1="${round(y(options.baseline.value))}" y2="${round(y(options.baseline.value))}"
-        stroke="${CHART_COLORS.muted}" stroke-width="1" stroke-dasharray="3 3" opacity="0.7"><title>${escapeXml(options.baseline.label)}</title></line>`
-    : "";
-
-  const dots = points
-    .map((point, index) =>
-      point.value === null
-        ? ""
-        : `<circle cx="${round(x(index))}" cy="${round(y(point.value))}" r="4"
-             fill="${CHART_COLORS.series}" stroke="${CHART_COLORS.surface}" stroke-width="2"
-             class="dot"><title>${escapeXml(point.date)}: ${escapeXml(format(point.value))}${escapeXml(options.unit ?? "")}</title></circle>`
-    )
-    .join("");
-
-  return `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img"
-     aria-label="${escapeXml(options.label)}" preserveAspectRatio="none">
-  <line x1="${padLeft}" x2="${width - padRight}" y1="${padTop}" y2="${padTop}" stroke="${CHART_COLORS.grid}" stroke-width="1"/>
-  <line x1="${padLeft}" x2="${width - padRight}" y1="${padTop + plotHeight}" y2="${padTop + plotHeight}" stroke="${CHART_COLORS.grid}" stroke-width="1"/>
-  <text x="4" y="${padTop + 4}" fill="${CHART_COLORS.muted}" font-size="10">${escapeXml(format(scale.max))}</text>
-  <text x="4" y="${padTop + plotHeight}" fill="${CHART_COLORS.muted}" font-size="10">${escapeXml(format(scale.min))}</text>
-  ${baselineMarkup}
-  <path d="${segments.join(" ")}" fill="none" stroke="${CHART_COLORS.series}" stroke-width="2"
-        stroke-linejoin="round" stroke-linecap="round"/>
-  ${dots}
-  ${
-    lastIndex >= 0 && last?.value !== null && last !== undefined
-      ? `<text x="${width - padRight}" y="${round(y(last.value)) - 8}" text-anchor="end"
-             fill="${CHART_COLORS.ink}" font-size="11">${escapeXml(format(last.value))}${escapeXml(options.unit ?? "")}</text>`
-      : ""
-  }
-</svg>`;
 }
 
 export interface ColumnPoint {
@@ -306,98 +188,122 @@ export function columnChart(points: ColumnPoint[], options: ColumnChartOptions):
 </svg>`;
 }
 
-export interface DumbbellRow {
-  label: string;
-  unit: string;
-  current: number | null;
-  previous: number | null;
+/**
+ * One metric's place on the scale: the band in the middle is the usual, the big
+ * dot is the newest day, the small ones the six before. Positions are the
+ * server's -100..100, the same numbers the watch draws.
+ */
+export function strip(
+  positions: (number | null)[] | null,
+  state: MetricState,
+  label: string,
+  empty: string
+): string {
+  if (!positions) {
+    return `<span class="strip"><em>${escapeXml(empty)}</em></span>`;
+  }
+  const small = positions
+    .slice(0, -1)
+    .map((p, i) => (p === null ? "" : `<i style="--p:${p};opacity:${round(0.45 + i * 0.1)}"></i>`))
+    .join("");
+  const now = positions[positions.length - 1];
+  const big =
+    now === null || now === undefined
+      ? ""
+      : `<b${state === "unknown" ? "" : ` class="${state}"`} style="--p:${now}"></b>`;
+  return `<span class="strip" role="img" aria-label="${escapeXml(label)}">${small}${big}</span>`;
 }
 
+export interface TrendOptions {
+  points: SeriesPoint[];
+  /** The usual and its spread; null before there are enough days. */
+  median: number | null;
+  spread: number | null;
+  unit: string;
+  places: number;
+  state: MetricState;
+  label: string;
+}
+
+const TREND = { width: 360, height: 150, right: 58, top: 8, bottom: 22, inset: 6 };
+
 /**
- * This week against last week, one row per metric.
+ * Thirty days of one metric over the band of the usual.
  *
- * A dumbbell rather than a paired bar chart, and emphasis rather than two
- * categorical hues, for one reason: THESE METRICS DO NOT SHARE AN AXIS. TRIMP
- * and hours and session counts cannot be measured against one scale, and a
- * single chart with two y-axes is the most reliable way to mislead someone.
- * Each row is scaled to its own two values, which is a small multiple.
- *
- * Colour claims nothing about direction. Training load falling 38% is a lapse
- * in January and the entire point of a taper, and a red bar would call it a
- * failure either way -- so last week is recessive grey, this week is the accent,
- * and the reader takes the direction from which way the dot moved.
+ * The data-x0 and data-step attributes let the page script turn a pointer
+ * position back into a day; the numbers it shows come from the table below.
  */
-export function dumbbellChart(rows: DumbbellRow[], options: { width?: number } = {}): string {
-  const usable = rows.filter((row) => row.current !== null && row.previous !== null);
-  if (usable.length === 0) {
-    return emptyChart(options.width ?? 320, 80, "Not enough history to compare weeks");
+export function trendChart(options: TrendOptions): string {
+  const { points, median, spread, state } = options;
+  const { width, height, right, top, bottom, inset } = TREND;
+  const measured = points.filter((p): p is { date: string; value: number } => p.value !== null);
+  if (measured.length === 0) {
+    return emptyChart(width, height, "Nothing recorded yet");
   }
 
-  const width = options.width ?? 320;
-  const rowHeight = 34;
-  // The legend sits above the rows and needs clearance from the first label.
-  // At 18px the first row's text ran through the legend swatches.
-  const firstRowY = 34;
-  const height = usable.length * rowHeight + firstRowY + 6;
-  const labelWidth = 96;
-  // Room for the widest value label, not a fixed 46px. "310 TRIMP" at 11px is
-  // about 55px, so the label was drawn across this week's dot whenever this week
-  // was the larger value -- the dot sits at the right end of the track exactly
-  // then. ~6.3px per character is the 11px UI font's average advance, plus the
-  // dot's radius and a gap.
-  const widestValue = Math.max(
-    ...usable.map((row) => `${String(row.current)}${row.unit}`.length)
-  );
-  const padRight = Math.max(46, Math.ceil(widestValue * 6.3) + 14);
-  const trackWidth = width - labelWidth - padRight;
+  const band = median !== null && spread !== null ? { low: median - spread, high: median + spread } : null;
+  const all = measured.map((p) => p.value).concat(band ? [band.low, band.high] : []);
+  let low = Math.min(...all);
+  let high = Math.max(...all);
+  // A flat series must not divide by zero.
+  const pad = high > low ? (high - low) * 0.1 : 1;
+  low -= pad;
+  high += pad;
 
-  const body = usable
-    .map((row, index) => {
-      const current = row.current as number;
-      const previous = row.previous as number;
-      const unchanged = current === previous;
+  const step = round((width - right - inset * 2) / Math.max(1, points.length - 1), 4);
+  const x = (i: number) => round(inset + i * step);
+  const y = (v: number) => round(top + (height - top - bottom) * (1 - (v - low) / (high - low)));
 
-      // Each row is scaled from ZERO to its own larger value, not from its
-      // smaller value to its larger one.
-      //
-      // Scaling min..max was the first attempt and it is worthless: the lower
-      // value always lands at one end and the higher at the other, so every row
-      // draws the identical length and the bar carries no information at all. A
-      // 1.7% move in resting heart rate and a 38% drop in training load came out
-      // the same size. Anchored at zero, the length is the relative change --
-      // which is the only comparison that means anything across metrics that
-      // share no unit.
-      const max = Math.max(current, previous, 1);
-      const px = labelWidth + (previous / max) * trackWidth;
-      const cx = labelWidth + (current / max) * trackWidth;
-      const y = firstRowY + index * rowHeight;
+  // M starts a new subpath, so an unworn week leaves a hole, not a straight line.
+  let path = "";
+  let dots = "";
+  let open = false;
+  points.forEach((point, i) => {
+    if (point.value === null) {
+      open = false;
+      return;
+    }
+    path += `${open ? "L" : "M"}${x(i)} ${y(point.value)}`;
+    // A day between two gaps would otherwise draw nothing at all.
+    if (!open && (points[i + 1]?.value ?? null) === null) {
+      dots += `<circle cx="${x(i)}" cy="${y(point.value)}" r="2" fill="${CHART_COLORS.muted}"/>`;
+    }
+    open = true;
+  });
 
-      return `
-  <text x="0" y="${y + 4}" fill="${CHART_COLORS.muted}" font-size="11">${escapeXml(row.label)}</text>
-  <line x1="${round(px)}" x2="${round(cx)}" y1="${y}" y2="${y}" stroke="${CHART_COLORS.grid}" stroke-width="2" stroke-linecap="round"/>
-  ${
-    unchanged
-      ? // Both weeks land on the same point. Drawn as a grey halo behind the
-        // accent dot: with the normal marks, this week's 2px surface ring
-        // covers last week's dot completely and "no change" renders as "last
-        // week is missing" -- an absence, which is the one thing this codebase
-        // must never draw a measurement as.
-        `<circle cx="${round(cx)}" cy="${y}" r="8" fill="${CHART_COLORS.muted}" opacity="0.45"><title>No change: ${escapeXml(String(current))}${escapeXml(row.unit)}</title></circle>
-  <circle cx="${round(cx)}" cy="${y}" r="4" fill="${CHART_COLORS.series}"><title>This week: ${escapeXml(String(current))}${escapeXml(row.unit)}</title></circle>`
-      : `<circle cx="${round(px)}" cy="${y}" r="4" fill="${CHART_COLORS.muted}" stroke="${CHART_COLORS.surface}" stroke-width="2"><title>Last week: ${escapeXml(String(previous))}${escapeXml(row.unit)}</title></circle>
-  <circle cx="${round(cx)}" cy="${y}" r="5" fill="${CHART_COLORS.series}" stroke="${CHART_COLORS.surface}" stroke-width="2"><title>This week: ${escapeXml(String(current))}${escapeXml(row.unit)}</title></circle>`
-  }
-  <text x="${width}" y="${y + 4}" text-anchor="end" fill="${CHART_COLORS.ink}" font-size="11">${escapeXml(String(current))}${escapeXml(row.unit)}</text>`;
-    })
-    .join("");
+  const lastIndex = points.reduce((found, p, i) => (p.value === null ? found : i), 0);
+  const last = points[lastIndex]?.value ?? 0;
+  const format = (v: number) => v.toFixed(options.places);
+  const color = state === "unknown" ? CHART_COLORS.ink : CHART_COLORS[state];
+  const textX = width - right + 8;
+  const first = DateTime.fromISO(points[0]?.date ?? "").setLocale("en").toFormat("d LLL");
 
-  // Two marks means a legend, always. Identity never rests on colour alone.
-  return `<svg class="chart" viewBox="0 0 ${width} ${height}" role="img"
-     aria-label="This week against last week" preserveAspectRatio="none">
-  <circle cx="4" cy="6" r="4" fill="${CHART_COLORS.muted}"/>
-  <text x="13" y="10" fill="${CHART_COLORS.muted}" font-size="10">last week</text>
-  <circle cx="76" cy="6" r="5" fill="${CHART_COLORS.series}"/>
-  <text x="86" y="10" fill="${CHART_COLORS.muted}" font-size="10">this week</text>
-  ${body}
+  return `<svg class="chart trend" viewBox="0 0 ${width} ${height}" role="img" tabindex="0" aria-label="${escapeXml(options.label)}" data-x0="${inset}" data-step="${step}">
+  ${band ? `<rect x="0" y="${y(band.high)}" width="${width - right}" height="${round(y(band.low) - y(band.high))}" fill="${CHART_COLORS.band}"/>` : ""}
+  <line class="cursor" x1="0" x2="0" y1="${top}" y2="${height - bottom}" stroke="${CHART_COLORS.ink}" stroke-width="1" visibility="hidden"/>
+  <path d="${path}" fill="none" stroke="${CHART_COLORS.muted}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>${dots}
+  <circle cx="${x(lastIndex)}" cy="${y(last)}" r="5.5" fill="${color}" stroke="${CHART_COLORS.surface}" stroke-width="2.5"/>
+  <text class="now" x="${textX}" y="${round(y(last) + 4)}">${escapeXml(format(last) + options.unit)}</text>
+  ${median !== null && Math.abs(y(last) - y(median)) > 15 ? `<text x="${textX}" y="${round(y(median) + 4)}">usual ${escapeXml(format(median))}</text>` : ""}
+  <text x="${inset}" y="${height - 5}">${escapeXml(first)}</text>
+  <text x="${x(points.length - 1)}" y="${height - 5}" text-anchor="end">Today</text>
 </svg>`;
+}
+
+export interface BarDay {
+  name: string;
+  letter: string;
+  minutes: number;
+}
+
+/** Training minutes of the last seven days; the last bar is today. */
+export function weekBars(days: BarDay[]): string {
+  const most = Math.max(1, ...days.map((d) => d.minutes));
+  const spoken = days.map((d) => `${d.name} ${d.minutes}`).join(", ");
+  return `<div class="bars" role="img" aria-label="Training minutes: ${escapeXml(spoken)}">${days
+    .map(
+      (d, i) =>
+        `<div${i === days.length - 1 ? ' class="today"' : ""}>${d.minutes || ""}<i style="--h:${round((d.minutes / most) * 100)}"></i>${escapeXml(d.letter)}</div>`
+    )
+    .join("")}</div>`;
 }

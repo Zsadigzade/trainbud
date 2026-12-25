@@ -3,12 +3,13 @@ import { getPendingPairings } from "./pairApi.js";
 import { activeContext, upcomingContext } from "./history/context.js";
 import { appConfig } from "./config.js";
 import { isAiConfigured, getCachedDailyInsight } from "./promptApi.js";
-import { getMetricSeries } from "./history/store.js";
+import { isTranscriptionConfigured } from "./transcribe.js";
 import { buildDetectorInput, describeFindingsCoverage, runDetectors } from "./detect/index.js";
+import type { DetectorInput, Finding, FindingKind } from "./detect/findings.js";
 import { whatMovedLastNight } from "./detect/sleepMoved.js";
-import { buildWeekReview } from "./detect/week.js";
+import { buildWeekReview, type WeekReview } from "./detect/week.js";
 import { nextRace } from "./detect/countdown.js";
-import { median } from "./detect/baseline.js";
+import { usualDetails, type UsualDetail, type UsualKey } from "./detect/usual.js";
 import { getProfile, stateFor, type MetricState, type TrainBudProfile } from "./profile.js";
 import {
   budgetState,
@@ -20,28 +21,30 @@ import {
   type DailySpend,
   type FeatureCount,
 } from "./usage.js";
-import { densify, type DumbbellRow, type SeriesPoint } from "./dashboardCharts.js";
+import { densify, type BarDay, type SeriesPoint } from "./dashboardCharts.js";
+import {
+  duration,
+  findingText,
+  forecastSentence,
+  raceSentence,
+  sessionsSentence,
+  sleepDebtSentence,
+} from "./dashboardText.js";
 import type { MetricKind } from "./history/schema.js";
 
 // SECTION: Dashboard data
 //
 // Everything the dashboard draws, assembled from local SQLite and nothing else.
 //
-// That is a deliberate constraint, not a shortcut. The old page needed no data
-// beyond a pairing list, so nobody had to decide; a training dashboard could
-// easily have reached for the same six Garmin calls the watch makes, and the
-// page would then take as long to paint as Connect takes to answer, fail when
-// the session expires, and spend rate limit on every refresh. Every number
-// below is already in the history store, which is the whole reason the memory
-// layer exists.
-//
-// The one number that is NOT here is the recovery score, because Garmin
-// computes it and never stores it. Rather than block the page on one call, the
-// dashboard shows what this machine actually knows -- which is also the half
-// Connect itself cannot show the user, since it does not compare anything to
-// their own baseline.
+// That is a deliberate constraint, not a shortcut: asking Garmin would make the
+// page as slow as Connect, fail when the session expires, and spend rate limit
+// on every look. The recovery score is the one computed here from stored nights
+// (the same way the watch's "your usual" does it), because Garmin never stores it.
 
 const TREND_DAYS = 30;
+/** 30 drawn days, a 28-day usual before the first one, and a resting week before that. */
+const HISTORY_DAYS = 100;
+const READY_DAYS = 14;
 
 export interface DashboardContextRow {
   id: number;
@@ -49,37 +52,41 @@ export interface DashboardContextRow {
   text: string;
   effective_from: string;
   effective_to: string | null;
+  /** Finding kinds this entry silences; "*" for all. */
+  mutes: string[];
 }
 
-export interface DashboardTile {
-  key: string;
-  label: string;
-  value: string;
-  /** The comparison that makes the value mean something, or null. */
-  note: string | null;
-  state: MetricState;
-}
-
-export interface DashboardTrend {
+export interface Trend {
   points: SeriesPoint[];
-  /** This person's own median over the window, for the reference line. */
-  baseline: number | null;
+  median: number | null;
+  spread: number | null;
   unit: string;
+  places: number;
 }
 
-export interface DashboardWeek {
-  ready: boolean;
-  headline: string;
-  rows: DumbbellRow[];
-  forecastRatio: number | null;
-  forecastVerdict: string;
-  sleepDebtHours: number | null;
+/** One line of the scale: a metric against this person's usual. */
+export interface ScaleRow {
+  key: UsualKey;
+  label: string;
+  /** Null when nothing was measured. */
+  value: string | null;
+  unit: string;
+  /** The line under the value: against usual, or from when the number is. */
+  note: string;
+  state: MetricState;
+  /** Oldest of seven days first; null when there is no usual to place against. */
+  positions: (number | null)[] | null;
+  /** How far the usual is from being known, when it is not yet. */
+  learning: string | null;
+  /** Null for training load, which has no daily history. */
+  trend: Trend | null;
 }
 
 export interface DashboardFinding {
+  kind: FindingKind;
   severity: string;
-  headline: string;
-  detail: string;
+  title: string;
+  line: string;
   /** The rule it fired on, with the numbers in force. */
   why: string;
 }
@@ -87,8 +94,22 @@ export interface DashboardFinding {
 export interface DashboardMutedFinding extends DashboardFinding {
   /** What the user said, in their own words. */
   reason: string;
-  /** The context entry doing the muting, so the page can point at what to end. */
-  entryId: number;
+}
+
+export interface DashboardCoverage {
+  state: "ready" | "stale" | "cold";
+  title: string;
+  line: string;
+  days: number;
+  needed: number;
+}
+
+export interface DashboardWeek {
+  sentence: string;
+  days: BarDay[];
+  rows: { label: string; current: string; previous: string }[];
+  forecast: string | null;
+  sleepDebt: string | null;
 }
 
 export interface DashboardStatus {
@@ -101,7 +122,9 @@ export interface DashboardStatus {
 
 export interface DashboardData extends DashboardStatus {
   profile: TrainBudProfile;
-  tiles: DashboardTile[];
+  speechConfigured: boolean;
+  coverage: DashboardCoverage;
+  scale: ScaleRow[];
   /**
    * Parts of the newest night that were unusual for this person, as sentences.
    * Empty on an ordinary night or without a recent one.
@@ -109,19 +132,13 @@ export interface DashboardData extends DashboardStatus {
   sleepMoved: string[];
   findings: DashboardFinding[];
   /**
-   * Findings the user has already explained away with a context entry. Rendered
-   * quietly and separately -- never as an alert, never deleted, because a page
-   * that simply dropped them would say "nothing stands out" on a day when
-   * something did.
+   * Findings the user has already explained away with a context entry. Shown
+   * quietly and separately, never deleted: a page that dropped them would say
+   * "everything is at your usual" on a day when something was not.
    */
   mutedFindings: DashboardMutedFinding[];
-  /** The one sentence that explains an empty findings list. Null when it is genuinely empty. */
-  coverageNote: string | null;
-  coverageDays: number;
-  coverageThrough: string | null;
   week: DashboardWeek;
-  trends: { restingHr: DashboardTrend; sleep: DashboardTrend; stress: DashboardTrend };
-  race: { text: string; daysAway: number; phase: string } | null;
+  race: string | null;
   usage: {
     month: AiSpend;
     budget: BudgetState;
@@ -130,55 +147,17 @@ export interface DashboardData extends DashboardStatus {
   };
 }
 
-function seriesFor(kind: MetricKind, days: number, transform?: (value: number) => number): DashboardTrend {
-  const today = DateTime.local();
-  const start = today.minus({ days: days - 1 }).toISODate() ?? "";
-  const end = today.toISODate() ?? "";
-
-  const raw = getMetricSeries(kind, start, end).map((point) => ({
-    date: point.date,
-    value: transform ? transform(point.value) : point.value,
-  }));
-
-  const values = raw.map((point) => point.value);
-  return {
-    points: densify(raw, days, today),
-    // A median, not a mean: one unrecorded-looking outlier should not move the
-    // line the user is being compared against.
-    baseline: median(values),
-    unit: "",
-  };
-}
-
 function round(value: number, places = 1): number {
   const factor = 10 ** places;
   return Math.round(value * factor) / factor;
 }
 
-/** The newest measured value in a densified series, or null. */
-function latest(points: SeriesPoint[]): number | null {
-  return latestPoint(points)?.value ?? null;
-}
-
-/** The newest measured point, with its date, or null. */
-function latestPoint(points: SeriesPoint[]): { date: string; value: number } | null {
-  for (let i = points.length - 1; i >= 0; i -= 1) {
-    const point = points[i];
-    if (point && point.value !== null && point.value !== undefined) {
-      return { date: point.date, value: point.value };
-    }
-  }
-  return null;
-}
-
 /**
  * What to call the most recent night.
  *
- * "Last night" is a claim about a date, and the store's newest night is only
- * last night if it was recorded. Read at two in the morning the newest row is
- * the night BEFORE last, and the tile said "Last night" over it -- the same
- * fault as the sleep card calling a fortnight-old night "last night", which
- * this project has already fixed once on the watch.
+ * "Last night" is a claim about a date. Read at two in the morning the newest
+ * stored row is the night BEFORE last, and calling that "last night" is the same
+ * fault this project has already fixed once on the watch.
  */
 export function nightLabel(date: string | null, today = DateTime.local()): string {
   if (date === null) {
@@ -192,70 +171,210 @@ export function nightLabel(date: string | null, today = DateTime.local()): strin
   return `Night of ${recorded.toFormat("d LLL")}`;
 }
 
+/** Reads each kind from the store once, however often the history asks for it. */
+function readOnce(input: DetectorInput): DetectorInput {
+  const cache = new Map<MetricKind, ReturnType<DetectorInput["series"]>>();
+  return {
+    ...input,
+    series: (kind, days) => {
+      let all = cache.get(kind);
+      if (!all) {
+        all = input.series(kind, HISTORY_DAYS);
+        cache.set(kind, all);
+      }
+      const start = input.now.startOf("day").minus({ days }).toISODate() ?? "";
+      return all.filter((point) => point.date >= start);
+    },
+  };
+}
+
 /**
- * The four tiles.
- *
- * Every one of them carries a comparison, because the number on its own is
- * what Connect already shows on the same wrist. "58 bpm" is a fact; "58 bpm,
- * 2 above your 30-day median" is the only version that tells the user
- * anything they could act on.
+ * The same store as it stood on an earlier day, so usualDetails answers for that
+ * day. It reads no activities: only the daily metrics are asked for this way.
  */
-function buildTiles(
+function asOf(input: DetectorInput, date: string): DetectorInput {
+  const now = DateTime.fromISO(date);
+  const age = Math.round(input.now.startOf("day").diff(now, "days").days);
+  return { ...input, now, series: (kind, days) => input.series(kind, days + age), activities: () => [] };
+}
+
+const LABELS: Record<UsualKey, string> = {
+  recovery: "Recovery",
+  sleep: "Sleep",
+  resting_hr: "Resting HR",
+  hrv: "HRV",
+  stress: "Stress",
+  load: "Training load",
+};
+
+function stateOf(key: UsualKey, detail: UsualDetail, profile: TrainBudProfile): MetricState {
+  switch (key) {
+    case "recovery":
+      return stateFor("recovery", detail.value, profile);
+    case "sleep":
+      return stateFor("sleepHours", detail.value, profile);
+    case "stress":
+      return stateFor("stress", detail.value, profile);
+    case "resting_hr":
+      // Graded on the distance from this person's own median, never the rate.
+      return stateFor("restingHrDelta", detail.median === null ? null : round(detail.value - detail.median), profile);
+    case "load": {
+      // The detector's own rule and severities.
+      const { high, low } = profile.detectorRules.load;
+      if (detail.value > high) return detail.value >= 2 ? "hard" : "caution";
+      return detail.value < low ? "caution" : "good";
+    }
+    case "hrv":
+      // HRV means something only as a trend; a green or red number would be a
+      // claim this product cannot support.
+      return "unknown";
+  }
+}
+
+export function scaleRow(
+  key: UsualKey,
+  detail: UsualDetail | null,
+  points: SeriesPoint[] | null,
   profile: TrainBudProfile,
-  trends: { restingHr: DashboardTrend; sleep: DashboardTrend; stress: DashboardTrend },
-  hrv: DashboardTrend
-): DashboardTile[] {
-  const tiles: DashboardTile[] = [];
+  today: DateTime
+): ScaleRow {
+  const trend =
+    points && detail
+      ? { points, median: detail.median, spread: detail.spread, unit: detail.unit, places: detail.places }
+      : null;
+  if (!detail) {
+    return {
+      key,
+      label: LABELS[key],
+      value: null,
+      unit: "",
+      note: "",
+      state: "unknown",
+      positions: null,
+      learning: null,
+      trend,
+    };
+  }
 
-  const sleepPoint = latestPoint(trends.sleep.points);
-  const sleep = sleepPoint?.value ?? null;
-  tiles.push({
-    key: "sleep",
-    label: nightLabel(sleepPoint?.date ?? null),
-    value: sleep === null ? "—" : `${round(sleep)} h`,
-    note:
-      trends.sleep.baseline === null || sleep === null
-        ? null
-        : `${sleep >= trends.sleep.baseline ? "+" : ""}${round(sleep - trends.sleep.baseline)} h vs your usual`,
-    state: stateFor("sleepHours", sleep, profile),
+  const learning = detail.positions ? null : `${detail.days} of ${detail.needed} days`;
+  const night = nightLabel(detail.date, today);
+  const old =
+    night === "Last night"
+      ? null
+      : key === "resting_hr" || key === "stress"
+        ? night.replace("Night of", "From")
+        : night;
+
+  return {
+    key,
+    label: LABELS[key],
+    value: key === "load" ? `${detail.value.toFixed(1)}x` : detail.value.toFixed(detail.places),
+    unit: key === "load" ? "" : detail.unit.trim(),
+    note: old ?? detail.text ?? learning ?? "",
+    state: stateOf(key, detail, profile),
+    positions: detail.positions,
+    learning,
+    trend,
+  };
+}
+
+/** The six metrics, each as of the newest day it was measured in the last 30. */
+export function buildScale(source: DetectorInput, profile: TrainBudProfile): ScaleRow[] {
+  const input = readOnce(source);
+  const today = input.now;
+  const raw = (kind: MetricKind, convert: (v: number) => number | null = (v) => v): SeriesPoint[] =>
+    densify(
+      input.series(kind, TREND_DAYS - 1).map((point) => ({ date: point.date, value: convert(point.value) })),
+      TREND_DAYS,
+      today
+    );
+
+  // Zero seconds is a night with no data, as on the sleep card.
+  const sleep = raw("sleep_seconds", (seconds) => (seconds > 0 ? round(seconds / 3600) : null));
+  const series = {
+    // Scored from the same nights the sleep row has; a day without one has none.
+    recovery: sleep.map((night) => ({
+      date: night.date,
+      value:
+        night.value === null
+          ? null
+          : (usualDetails(asOf(input, night.date), { sleep: null, stress: null, resting_hr: null }).recovery
+              ?.value ?? null),
+    })),
+    sleep,
+    resting_hr: raw("resting_hr"),
+    hrv: raw("hrv_overnight"),
+    stress: raw("stress_avg"),
+  };
+
+  const rows = (["recovery", "sleep", "resting_hr", "hrv", "stress"] as const).map((key) => {
+    const latest = [...series[key]].reverse().find((point) => point.value !== null);
+    const detail = latest ? usualDetails(asOf(input, latest.date))[key] : null;
+    return scaleRow(key, detail, series[key], profile, today);
+  });
+  return [...rows, scaleRow("load", usualDetails(input).load, null, profile, today)];
+}
+
+export function coverageText(
+  state: "ready" | "stale" | "cold",
+  days: number,
+  through: string | null
+): DashboardCoverage {
+  const shown = { state, days, needed: READY_DAYS };
+  if (state === "stale" && through) {
+    return {
+      ...shown,
+      title: `Your data stops at ${DateTime.fromISO(through).toFormat("d LLL")}`,
+      line: "Nothing is known about the days since. Run trainbud backfill --days 20 to bring it up to date.",
+    };
+  }
+  if (state === "cold") {
+    return {
+      ...shown,
+      title: days === 0 ? "No data yet" : "Still learning your usual",
+      line: `TrainBud compares once it has ${READY_DAYS} days. Run trainbud backfill to pull what Garmin already holds.`,
+    };
+  }
+  return { ...shown, title: "Everything is at your usual", line: "Compared with your last 28 days." };
+}
+
+export function weekView(review: WeekReview): DashboardWeek {
+  const end = DateTime.fromISO(review.end);
+  const days = review.dayMinutes.map((minutes, index) => {
+    const day = end.minus({ days: review.dayMinutes.length - 1 - index });
+    return { name: day.setLocale("en").toFormat("cccc"), letter: review.dayLetters.charAt(index), minutes };
   });
 
-  const rhr = latest(trends.restingHr.points);
-  const rhrDelta =
-    rhr === null || trends.restingHr.baseline === null ? null : round(rhr - trends.restingHr.baseline);
-  tiles.push({
-    key: "resting_hr",
-    label: "Resting HR",
-    value: rhr === null ? "—" : `${Math.round(rhr)} bpm`,
-    note: rhrDelta === null ? null : `${rhrDelta >= 0 ? "+" : ""}${rhrDelta} vs your median`,
-    // Graded on the distance from this person's own median, never the rate.
-    state: stateFor("restingHrDelta", rhrDelta, profile),
-  });
+  const cell = (value: number | null, unit: string) => (value === null ? "no data" : `${value}${unit}`);
+  const load = review.metrics.find((metric) => metric.key === "load") ?? null;
 
-  const stress = latest(trends.stress.points);
-  tiles.push({
-    key: "stress",
-    label: "Stress",
-    value: stress === null ? "—" : String(Math.round(stress)),
-    note:
-      trends.stress.baseline === null || stress === null
-        ? null
-        : `median ${Math.round(trends.stress.baseline)}`,
-    state: stateFor("stress", stress, profile),
-  });
+  return {
+    sentence: review.ready ? sessionsSentence(review.movingMinutes, review.sessions, load) : review.headline,
+    days,
+    rows: [
+      { label: "Sessions", current: String(review.sessions), previous: String(review.previousSessions) },
+      {
+        label: "Training time",
+        current: duration(review.movingMinutes),
+        previous: duration(review.previousMovingMinutes),
+      },
+      ...review.metrics.map((metric) => {
+        const unit = metric.unit === " TRIMP" || metric.unit === "TRIMP" ? "" : metric.unit;
+        return { label: metric.label, current: cell(metric.current, unit), previous: cell(metric.previous, unit) };
+      }),
+    ],
+    forecast: forecastSentence(review.forecast),
+    sleepDebt: sleepDebtSentence(review.sleep.debtHours),
+  };
+}
 
-  const hrvNow = latest(hrv.points);
-  tiles.push({
-    key: "hrv",
-    label: "HRV",
-    value: hrvNow === null ? "—" : `${Math.round(hrvNow)} ms`,
-    note: hrv.baseline === null || hrvNow === null ? null : `median ${Math.round(hrv.baseline)}`,
-    // HRV has no user-facing band: it is meaningful only as a trend, and a
-    // green or red HRV number would be a claim this product cannot support.
-    state: "unknown",
-  });
-
-  return tiles;
+function findingView(finding: Finding): DashboardFinding {
+  return {
+    kind: finding.kind,
+    severity: finding.severity,
+    ...findingText(finding),
+    why: finding.why,
+  };
 }
 
 export function getDashboardStatus(publicUrl?: string): DashboardStatus {
@@ -275,6 +394,7 @@ export function getDashboardStatus(publicUrl?: string): DashboardStatus {
       text: entry.text,
       effective_from: entry.effectiveFrom,
       effective_to: entry.effectiveTo,
+      mutes: entry.mutes,
     })),
   };
 }
@@ -284,75 +404,27 @@ export function getDashboardData(publicUrl?: string): DashboardData {
   const profile = getProfile();
   const today = DateTime.local().toISODate() ?? "";
 
-  const detection = runDetectors();
+  const input = buildDetectorInput();
+  const detection = runDetectors(input);
   const coverage = describeFindingsCoverage(detection.coverage);
-
-  const trends = {
-    restingHr: { ...seriesFor("resting_hr", TREND_DAYS), unit: " bpm" },
-    sleep: { ...seriesFor("sleep_seconds", TREND_DAYS, (value) => value / 3600), unit: " h" },
-    stress: { ...seriesFor("stress_avg", TREND_DAYS), unit: "" },
-  };
-  const hrv = seriesFor("hrv_overnight", TREND_DAYS);
-
-  const review = buildWeekReview(buildDetectorInput());
-  const rows: DumbbellRow[] = [
-    { label: "Sessions", unit: "", current: review.sessions, previous: review.previousSessions },
-    {
-      label: "Moving",
-      unit: " min",
-      current: review.movingMinutes,
-      previous: review.previousMovingMinutes,
-    },
-    ...review.metrics.map((metric) => ({
-      label: metric.label,
-      unit: metric.unit === "TRIMP" ? "" : metric.unit,
-      current: metric.current,
-      previous: metric.previous,
-    })),
-  ];
-
   const race = nextRace([...activeContext(today), ...upcomingContext(today)], today);
 
   return {
     ...status,
     profile,
-    tiles: buildTiles(profile, trends, hrv),
-    sleepMoved: whatMovedLastNight(buildDetectorInput()).movers.map((mover) => mover.text),
-    findings: detection.findings.map((finding) => ({
-      severity: finding.severity,
-      headline: finding.headline,
-      detail: finding.detail,
-      why: finding.why,
-    })),
-    mutedFindings: detection.muted.map((finding) => ({
-      severity: finding.severity,
-      headline: finding.headline,
-      detail: finding.detail,
-      why: finding.why,
-      reason: finding.mutedBy.text,
-      entryId: finding.mutedBy.id,
-    })),
+    speechConfigured: isTranscriptionConfigured(),
     // An empty findings list means two opposite things, and the page has to say
-    // which. "Nothing stands out" is a clean bill of health; "the record stops
-    // three weeks ago" is a claim about days nobody measured.
-    coverageNote:
-      coverage.state === "ready"
-        ? null
-        : coverage.fix
-          ? `${coverage.detail} ${coverage.fix}`
-          : coverage.detail,
-    coverageDays: detection.coverage.days,
-    coverageThrough: detection.coverage.throughDate,
-    week: {
-      ready: review.ready,
-      headline: review.headline,
-      rows,
-      forecastRatio: review.forecast.projectedRatio,
-      forecastVerdict: review.forecast.verdict,
-      sleepDebtHours: review.sleep.debtHours,
-    },
-    trends,
-    race: race ? { text: race.text, daysAway: race.daysAway, phase: race.phase } : null,
+    // which: all is as usual, or nothing is known.
+    coverage: coverageText(coverage.state, detection.coverage.days, detection.coverage.throughDate),
+    scale: buildScale(input, profile),
+    sleepMoved: whatMovedLastNight(input).movers.map((mover) => mover.text),
+    findings: detection.findings.map(findingView),
+    mutedFindings: detection.muted.map((finding) => ({
+      ...findingView(finding),
+      reason: finding.mutedBy.text,
+    })),
+    week: weekView(buildWeekReview(input)),
+    race: race ? raceSentence(race) : null,
     usage: {
       month: monthToDateSpend(),
       budget: budgetState(),
