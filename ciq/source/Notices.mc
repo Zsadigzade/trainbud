@@ -27,21 +27,29 @@ module Notices {
             dc.drawText(Ui.c, bottom, Graphics.FONT_XTINY,
                 CardScreens.text(Rez.Strings.ErrorCodePrefix) + " " + code, Graphics.TEXT_JUSTIFY_CENTER);
         }
-        var size = Ui.px(0.17);
+        var size = signSize();
         var items = [
             [size, 0, 0, 0, true],
-            [head, 4, Ui.WHITE, 2, false],
-            [hint, 1, Ui.sec, 3, false]
+            [head, 4, Ui.WHITE, 2],
+            [hint, 1, Ui.sec, 3]
         ];
         if (address != null) { items.add([address, 0, Ui.sec, 3, true]); }
         if (retry) {
-            items.add([Lang.format(CardScreens.text(Rez.Strings.TryAgain), [verb()]), 1, Ui.WHITE, 2, false]);
+            items.add([Lang.format(CardScreens.text(Rez.Strings.TryAgain), [verb()]), 1, Ui.WHITE, 2]);
         }
         var y = Ui.stack(dc, items, Ui.headTop(), bottom);
-        if (y >= 0) { drawSign(dc, sign, y, size); }
+        drawSign(dc, sign, y, size);
     }
 
+    // The Forerunner 55 has no room for the sign, in pixels or in bytes.
+    (:lowMem) function signSize() as Number { return 0; }
+    (:fullUi) function signSize() as Number { return Ui.px(0.17); }
+
+    (:lowMem) function drawSign(dc as Dc, sign as Number, y as Number, size as Number) as Void {}
+
+    (:fullUi)
     function drawSign(dc as Dc, sign as Number, y as Number, size as Number) as Void {
+        if (y < 0) { return; }
         var x = Ui.c;
         var mid = y + size / 2;
         var u = size / 10;
@@ -115,16 +123,16 @@ module Notices {
     }
 
     function message(dc as Dc, line as String) as Void {
-        Ui.stack(dc, [[line, 3, Ui.WHITE, 3, false]], Ui.headTop(), Ui.floor());
+        Ui.stack(dc, [[line, 3, Ui.WHITE, 3]], Ui.headTop(), Ui.floor());
     }
 
     function setup(dc as Dc) as Void {
         Ui.stack(dc, [
-            [CardScreens.text(Rez.Strings.SetupTitle), 3, Ui.WHITE, 2, false],
-            [CardScreens.text(Rez.Strings.SetupBody), 1, Ui.sec, 5, false],
+            [CardScreens.text(Rez.Strings.SetupTitle), 3, Ui.WHITE, 2, true],
+            [CardScreens.text(Rez.Strings.SetupBody), 1, Ui.sec, 5],
             // Two items, so the address only ever breaks at its slash.
-            [CardScreens.text(Rez.Strings.SetupHost), 0, Ui.sec, 1, false],
-            [CardScreens.text(Rez.Strings.SetupRepo), 0, Ui.sec, 1, false]
+            [CardScreens.text(Rez.Strings.SetupHost), 0, Ui.sec, 1],
+            [CardScreens.text(Rez.Strings.SetupRepo), 0, Ui.sec, 2]
         ], Ui.headTop(), Ui.floor());
     }
 
@@ -142,8 +150,8 @@ module Notices {
             ? [code.substring(0, 2), "", code.substring(2, 4), "", code.substring(4, 6), ""]
             : [code, ""];
         Ui.stack(dc, [
-            [parts, Graphics.FONT_NUMBER_HOT, Ui.WHITE, Ui.WHITE, false],
-            [CardScreens.text(Rez.Strings.PairingInstructions), 1, Ui.sec, 3, false],
+            [parts, Graphics.FONT_NUMBER_HOT, Ui.WHITE, Ui.WHITE],
+            [CardScreens.text(Rez.Strings.PairingInstructions), 1, Ui.sec, 3],
             [Lang.format(CardScreens.text(Rez.Strings.PairingLeft), [left / 60, (left % 60).format("%02d")]),
                 1, Ui.WHITE, 1, true]
         ], top, bottom);

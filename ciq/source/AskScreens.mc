@@ -18,20 +18,20 @@ module AskScreens {
             if (dots) {
                 var top = CardScreens.title(dc, app, CardScreens.text(Rez.Strings.CardAskAi));
                 Ui.stack(dc, [
-                    [app.getPromptText(0), 4, Ui.WHITE, 3, false],
+                    [app.getPromptText(0), 4, Ui.WHITE, 3],
                     [Lang.format(CardScreens.text(Rez.Strings.AskFor), [Notices.verb(), app.getPromptCount()]),
-                        1, Ui.sec, 2, false]
+                        1, Ui.sec, 2]
                 ], top, Ui.floor());
             } else if (status.equals("choose")) {
                 var top = Ui.title(dc, Lang.format(CardScreens.text(Rez.Strings.AskOf),
                     [app.getAskMenuIndex() + 1, app.getPromptCount()]), Ui.sec);
-                Ui.stack(dc, [[app.getPromptText(app.getAskMenuIndex()), 4, Ui.WHITE, 4, false]],
+                Ui.stack(dc, [[app.getPromptText(app.getAskMenuIndex()), 4, Ui.WHITE, 4]],
                     top, Ui.floor());
             } else if (status.equals("submitting") || status.equals("waiting")) {
                 var bottom = Ui.rimProgress(dc, app.getPromptTicks() / 30.0, Ui.WHITE);
                 Ui.stack(dc, [
                     [app.getPromptText(app.getAskMenuIndex()), 1, Ui.sec, 3, true],
-                    [CardScreens.text(Rez.Strings.AiThinking), 4, Ui.WHITE, 1, false]
+                    [CardScreens.text(Rez.Strings.AiThinking), 4, Ui.WHITE, 1]
                 ], Ui.headTop(), bottom);
             } else if (status.equals("done")) {
                 answer(dc, app);
@@ -45,10 +45,9 @@ module AskScreens {
     /** The largest font that gives at most 4 pages, then the disclaimer. */
     function answer(dc as Dc, app as TrainBudApp) as Void {
         var body = app.getPromptResult();
-        var chars = (body == null ? "" : body as String).toCharArray();
-        var flat = "";
-        for (var i = 0; i < chars.size(); i += 1) {
-            flat += chars[i] == '\n' ? " " : chars[i].toString();
+        var flat = body == null ? "" : body as String;
+        for (var n = flat.find("\n"); n != null; n = flat.find("\n")) {
+            flat = flat.substring(0, n) + " " + flat.substring(n + 1, flat.length());
         }
         var top = Ui.headTop();
         var bottom = Ui.floor();
@@ -81,11 +80,11 @@ module AskScreens {
 
         var page = app.getPromptPageIndex();
         if (total == 1) {
-            Ui.stack(dc, [[flat, font, Ui.WHITE, per, false], [note, 0, Ui.sec, 2, false]], top, bottom);
+            Ui.stack(dc, [[flat, font, Ui.WHITE, per], [note, 0, Ui.sec, 2]], top, bottom);
             return;
         }
         if (page >= pages) {
-            Ui.stack(dc, [[note, 1, Ui.sec, 3, false]], top, bottom);
+            Ui.stack(dc, [[note, 1, Ui.sec, 3]], top, bottom);
         } else {
             Ui.paint(dc, Ui.WHITE);
             for (var i = page * per; i < text.size() && i < (page + 1) * per; i += 1) {

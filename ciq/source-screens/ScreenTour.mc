@@ -95,20 +95,18 @@ module ScreenTour {
         apply(app, _index);
     }
 
-    //
-    // Leave a realistic cached summary behind for the glance.
-    //
-    // The glance draws only what an earlier widget session persisted, and the
-    // simulator keeps Application.Storage between runs of the same app id. So a
-    // tour run followed by a normal build is the one way to put the glance in
-    // front of real-shaped data without a server: this writes exactly what
-    // persistSummary() would have written after a successful fetch.
-    //
+    // What persistSummary() leaves behind, for a glance build to draw afterwards.
+    // The fr55 tour has no memory to build the sample twice, so the record is written out.
+    (:lowMem)
+    function seedGlance() as Void {
+        Application.Storage.setValue("glance", { "at" => Time.now().value() - _glanceAgeS,
+            "f" => "RHR +4 bpm", "fc" => Palette.HARD, "p" => 74 });
+    }
+
+    (:fullUi)
     function seedGlance() as Void {
         var summary = sampleSummary(true);
-        // Stored as a lean-payload watch stores it, without the rule text: the
-        // seed is also what the Forerunner 55 memory check loads, and that
-        // watch never receives the rule (see shapeForWatch on the server).
+        // Stored as a watch without the rule text stores it.
         var findings = summary.get("findings") as Array;
         for (var i = 0; i < findings.size(); i += 1) {
             (findings[i] as Dictionary).remove("why");
@@ -129,6 +127,9 @@ module ScreenTour {
         apply(app, _index);
     }
 
+    (:lowMem) function label(i as Number) as String { return ""; }
+
+    (:fullUi)
     function label(i as Number) as String {
         var names = [
             "setup", "pairing", "pair-unreachable", "pair-not-server",
@@ -355,6 +356,59 @@ module ScreenTour {
         }
     }
 
+    (:fullUi)
+    function findingSample() as Array {
+        return [
+                { "kind" => "rhr_elevated", "severity" => "warn",
+                  "headline" => "Resting HR 4 bpm above your 30-day median for 3 days",
+                  "short" => "RHR +4 bpm",
+                  "why" => "Each of the last 3 days was at least 3 bpm and 2 deviations above your 28-day median of 48 bpm.",
+                  "metric" => "resting_hr", "label" => "Resting HR", "value" => "+4 bpm",
+                  "detail" => "above usual for 3 days" },
+                { "kind" => "sleep_debt", "severity" => "notice",
+                  "headline" => "Sleep 1.2h below your average across the last week",
+                  "short" => "Sleep -1.2h",
+                  "why" => "Nights short of your usual 7.2 h, less your normal spread, added up to 3 h or more over 7 nights.",
+                  "metric" => "sleep", "label" => "Sleep debt", "value" => "-3.4 h",
+                  "detail" => "short of your usual over 7 nights" }
+            ];
+    }
+
+    (:fullUi)
+    function usualSample() as Dictionary {
+        return {
+            "recovery"   => ["8 below usual", 20, 14, -5, 8, -14, -26, -30],
+            "sleep"      => ["0.9 h below usual", 10, -20, 14, -34, -22, -60, -52],
+            "stress"     => ["6 above usual", -10, 4, -18, 8, 20, 12, 30],
+            "resting_hr" => ["4 bpm above usual", 4, -10, 12, 22, 58, 66, 74],
+            "hrv"        => ["at your usual", 0, 8, -17, 8, 0, -8, 0],
+            "load"       => ["1.6x your usual", null, null, null, null, null, null, 66]
+        };
+    }
+
+    // The Forerunner 55 is a lite watch: no headline or why, and only today.
+    (:lowMem)
+    function findingSample() as Array {
+        return [
+            { "kind" => "rhr_elevated", "severity" => "warn", "short" => "RHR +4 bpm",
+              "metric" => "resting_hr", "label" => "Resting HR", "value" => "+4 bpm",
+              "detail" => "above usual for 3 days" },
+            { "kind" => "sleep_debt", "severity" => "notice", "short" => "Sleep -1.2h",
+              "metric" => "sleep", "label" => "Sleep debt", "value" => "-3.4 h",
+              "detail" => "short of your usual over 7 nights" }
+        ];
+    }
+
+    (:lowMem)
+    function usualSample() as Dictionary {
+        return {
+            "recovery"   => ["8 below usual", -30],
+            "sleep"      => ["0.9 h below usual", -52],
+            "stress"     => ["6 above usual", 30],
+            "resting_hr" => ["4 bpm above usual", 74]
+        };
+    }
+
     /** What a server without the 3.0.0 fields sends. */
     function oldServer(summary as Dictionary) as Void {
         summary.remove("usual");
@@ -402,20 +456,7 @@ module ScreenTour {
                 "when" => "Yesterday"
             },
             "coverage" => { "days" => 86, "ready" => true },
-            "findings" => [
-                { "kind" => "rhr_elevated", "severity" => "warn",
-                  "headline" => "Resting HR 4 bpm above your 30-day median for 3 days",
-                  "short" => "RHR +4 bpm",
-                  "why" => "Each of the last 3 days was at least 3 bpm and 2 deviations above your 28-day median of 48 bpm.",
-                  "metric" => "resting_hr", "label" => "Resting HR", "value" => "+4 bpm",
-                  "detail" => "above usual for 3 days" },
-                { "kind" => "sleep_debt", "severity" => "notice",
-                  "headline" => "Sleep 1.2h below your average across the last week",
-                  "short" => "Sleep -1.2h",
-                  "why" => "Nights short of your usual 7.2 h, less your normal spread, added up to 3 h or more over 7 nights.",
-                  "metric" => "sleep", "label" => "Sleep debt", "value" => "-3.4 h",
-                  "detail" => "short of your usual over 7 nights" }
-            ],
+            "findings" => findingSample(),
             "race" => null,
             "week" => {
                 "sessions"          => 4,
@@ -454,20 +495,7 @@ module ScreenTour {
                 "stress"     => "caution",
                 "resting_hr" => "hard"
             },
-            "usual" => {
-                "recovery"   => ["8 below usual", 20, 14, -5, 8, -14, -26, -30],
-                "sleep"      => ["0.9 h below usual", 10, -20, 14, -34, -22, -60, -52],
-                "stress"     => ["6 above usual", -10, 4, -18, 8, 20, 12, 30],
-                "resting_hr" => ["4 bpm above usual", 4, -10, 12, 22, 58, 66, 74],
-                "hrv"        => ["at your usual", 0, 8, -17, 8, 0, -8, 0],
-                "load"       => ["1.6x your usual", null, null, null, null, null, null, 66]
-            },
-            // No "display" block on purpose. The carousel it would carry is
-            // identical to Cards.defaultOrder(), so the app falls back to the
-            // same nine cards -- and on the Forerunner 55 those nine strings
-            // plus their array and dictionary are the difference between the
-            // tour fitting in memory and the simulator dying halfway through
-            // the run. The reorder path is covered by the server's own tests.
+            "usual" => usualSample(),
             "alert"  => { "level" => "warn", "count" => 2 },
             "budget" => { "exceeded" => false, "incomplete" => false }
         };

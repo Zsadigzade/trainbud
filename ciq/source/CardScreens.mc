@@ -13,11 +13,9 @@ module CardScreens {
         if (id.equals(Cards.TODAY))           { today(dc, app, summary); }
         else if (id.equals(Cards.WEEK))       { week(dc, app, summary); }
         else if (id.equals(Cards.OVERVIEW))   { overview(dc, app, summary); }
-        else if (id.equals(Cards.RECOVERY))   { recovery(dc, app, summary); }
-        else if (id.equals(Cards.SLEEP))      { sleep(dc, app, summary); }
         else if (id.equals(Cards.ACTIVITY))   { activity(dc, app, summary); }
         else if (id.equals(Cards.AI_INSIGHT)) { insight(dc, app, summary); }
-        else                                  { stress(dc, app, summary); }
+        else                                  { metric(dc, app, summary, id); }
         Ui.pageDots(dc, app.getCardIndex(), app.getCardCount());
     }
 
@@ -38,7 +36,7 @@ module CardScreens {
     }
 
     function message(dc as Dc, top as Number, head as String) as Void {
-        Ui.stack(dc, [[head, 3, Ui.WHITE, 3, false]], top, Ui.floor());
+        Ui.stack(dc, [[head, 3, Ui.WHITE, 3]], top, Ui.floor());
     }
 
     function usual(summary as Dictionary or Null, key) as Array or Null {
@@ -57,8 +55,8 @@ module CardScreens {
         while (n < value.length() && "+-.,:0123456789".find(value.substring(n, n + 1)) != null) {
             n += 1;
         }
-        if (n == 0) { return [value, 4, color, 1, false]; }
-        return [[value.substring(0, n), Ui.after(value, n)], font, color, unitColor, false];
+        if (n == 0) { return [value, 4, color, 1]; }
+        return [[value.substring(0, n), Ui.after(value, n)], font, color, unitColor];
     }
 
     function duration(minutes as Number) as String {
@@ -70,9 +68,9 @@ module CardScreens {
         if (!(days instanceof Number)) { days = 0; }
         var bottom = Ui.rimProgress(dc, days / 14.0, Ui.WHITE);
         Ui.stack(dc, [
-            [text(Rez.Strings.TodayGathering), 3, Ui.WHITE, 3, false],
+            [text(Rez.Strings.TodayGathering), 3, Ui.WHITE, 3],
             [hint != null ? hint : Lang.format(text(Rez.Strings.TodayGatheringDays), [days]),
-                1, Ui.sec, 2, false]
+                1, Ui.sec, 2]
         ], top, bottom);
     }
 
@@ -100,7 +98,7 @@ module CardScreens {
             // Nothing stands out: the band alone, in the good colour.
             var bottom = Ui.rim(dc, Ui.at(summary, "usual") != null ? [""] : null, null, Palette.GOOD);
             Ui.stack(dc, [
-                [text(Rez.Strings.TodayNothing), 4, Ui.WHITE, 2, false],
+                [text(Rez.Strings.TodayNothing), 4, Ui.WHITE, 2],
                 [text(Rez.Strings.TodayNothingHint), 1, Ui.sec, 3, true]
             ], top, bottom);
             return;
@@ -115,14 +113,14 @@ module CardScreens {
 
         if (label instanceof String && value instanceof String) {
             bottom = Ui.rim(dc, usual(summary, Ui.at(finding, "metric")), color, Ui.band);
-            items.add([label, 2, Ui.WHITE, 1, false]);
+            items.add([label, 2, Ui.WHITE, 1]);
             items.add(number(value as String, Graphics.FONT_NUMBER_MEDIUM, color, color));
             var detail = Ui.at(finding, "detail");
             if (detail instanceof String) { items.add([detail, 1, Ui.sec, 2, true]); }
         } else {
             var headline = Ui.at(finding, "headline");
             items.add([headline instanceof String ? headline : Ui.str(Ui.at(finding, "short")),
-                3, color, 5, false]);
+                3, color, 5]);
         }
         more(items, list);
         Ui.stack(dc, items, top, bottom);
@@ -135,7 +133,7 @@ module CardScreens {
         for (var i = 1; i < list.size() && worst != Palette.HARD; i += 1) {
             worst = severity(list[i], worst);
         }
-        items.add([Lang.format(text(Rez.Strings.FindingsMore), [list.size() - 1]), 0, worst, 1, false]);
+        items.add([Lang.format(text(Rez.Strings.FindingsMore), [list.size() - 1]), 0, worst, 1]);
     }
 
     // No detail view on the Forerunner 55, so the second finding is named here.
@@ -146,7 +144,7 @@ module CardScreens {
         var line = Ui.at(next, "label") != null
             ? Ui.at(next, "label") + " " + Ui.at(next, "value")
             : Ui.str(Ui.at(next, "short"));
-        items.add([line, 0, severity(next, Ui.sec), 1, false]);
+        items.add([line, 0, severity(next, Ui.sec), 1]);
     }
 
     (:fullUi)
@@ -162,8 +160,8 @@ module CardScreens {
         if (why == null) { why = Ui.at(finding, "headline"); }
         if (why == null) { why = Ui.str(Ui.at(finding, "detail")); }
         Ui.stack(dc, [
-            [why, 3, Ui.WHITE, 8, false],
-            [Lang.format(text(Rez.Strings.MuteHint), [Notices.verb()]), 1, Ui.sec, 2, false]
+            [why, 3, Ui.WHITE, 8],
+            [Lang.format(text(Rez.Strings.MuteHint), [Notices.verb()]), 1, Ui.sec, 2]
         ], top, Ui.floor());
         Ui.pageDots(dc, app.getFindingIndex(), app.getFindings().size());
     }
@@ -174,9 +172,9 @@ module CardScreens {
         var label = Ui.at(finding, "label");
         if (label == null) { label = Ui.str(Ui.at(finding, "short")); }
         Ui.stack(dc, [
-            [text(Rez.Strings.MuteConfirm), 3, Ui.WHITE, 3, false],
+            [text(Rez.Strings.MuteConfirm), 3, Ui.WHITE, 3],
             [label, 1, Ui.sec, 1, true],
-            [Lang.format(text(Rez.Strings.MuteYesNo), [Notices.verb()]), 1, Palette.CAUTION, 2, false]
+            [Lang.format(text(Rez.Strings.MuteYesNo), [Notices.verb()]), 1, Palette.CAUTION, 2]
         ], Ui.headTop(), Ui.floor());
     }
 
@@ -198,11 +196,11 @@ module CardScreens {
         var barsHeight = Ui.px(Ui.mono ? 0.2 : 0.25);
         var bars = days instanceof Array && (days as Array).size() == 7
             && letters instanceof String && (letters as String).length() == 7;
-        if (bars) { items.add([barsHeight, 0, 0, 0, false]); }
+        if (bars) { items.add([barsHeight, 0, 0, 0]); }
 
         var minutes = Ui.at(w, "moving_minutes");
         if (minutes instanceof Number) {
-            items.add([duration(minutes), 3, Ui.WHITE, 1, false]);
+            items.add([duration(minutes), 3, Ui.WHITE, 1]);
         }
 
         var parts = null;
@@ -216,7 +214,8 @@ module CardScreens {
             var load = Lang.format(text(Rez.Strings.WeekLoad), [(delta >= 0 ? "+" : "") + delta]);
             parts = parts == null ? load : parts + ", " + load;
         }
-        if (parts != null) { items.add([parts, 1, Ui.sec, 2, false]); }
+        // On a small screen the warning below matters more than the counts.
+        if (parts != null) { items.add([parts, 1, Ui.sec, 2, true]); }
 
         var last = lastLine(w, Ui.at(summary, "race"));
         if (last != null) { items.add(last); }
@@ -234,19 +233,19 @@ module CardScreens {
             var line = away == 0 ? text(Rez.Strings.RaceToday)
                 : away == 1 ? text(Rez.Strings.RaceTomorrow)
                 : Lang.format(text(Rez.Strings.RaceDays), [name, away]);
-            return [line, 1, away <= 7 ? Palette.CAUTION : Ui.sec, 2, true];
+            return [line, 1, away <= 7 ? Palette.CAUTION : Ui.sec, 2];
         }
         var verdict = Ui.at(w, "forecast_verdict");
         if ("spike_ahead".equals(verdict)) {
-            return [text(Rez.Strings.WeekSpikeAhead), 1, Palette.HARD, 2, true];
+            return [text(Rez.Strings.WeekSpikeAhead), 1, Palette.HARD, 2];
         }
         if ("detraining_ahead".equals(verdict)) {
-            return [text(Rez.Strings.WeekEasingOff), 1, Palette.CAUTION, 2, true];
+            return [text(Rez.Strings.WeekEasingOff), 1, Palette.CAUTION, 2];
         }
         var debt = Ui.at(w, "sleep_debt_h");
         if (debt != null && debt >= 1) {
             return [Lang.format(text(Rez.Strings.WeekSleepDebt), [Ui.str(debt)]), 1,
-                debt >= 5 ? Palette.HARD : Palette.CAUTION, 2, true];
+                debt >= 5 ? Palette.HARD : Palette.CAUTION, 2];
         }
         return null;
     }
@@ -285,9 +284,9 @@ module CardScreens {
         var values = [Ui.at(day, "recovery"), Ui.at(day, "sleep_h"),
             Ui.at(Ui.at(summary, "heart_rate"), "resting"), Ui.at(day, "stress")];
 
-        var bottom = Ui.mono ? Ui.s - Ui.px(0.09) : Ui.floor();
+        var bottom = Ui.mono ? Ui.s - Ui.px(0.09) : Ui.px(0.81);
         var row = (bottom - top) / 4;
-        var under = Ui.max(6, Ui.px(0.036));
+        var under = Ui.max(9, Ui.px(0.05));
         var size = Graphics.FONT_MEDIUM as Number;
         while (size > 0 && Graphics.getFontAscent(size as Graphics.FontDefinition) + under > row) { size -= 1; }
         var font = size as Graphics.FontDefinition;
@@ -299,7 +298,7 @@ module CardScreens {
             var base = y + ascent;
             // Rows follow the circle: the outer ones are shorter.
             var edge = i < 2 ? y + ascent / 3 : base + under;
-            var half = Ui.min(Ui.widthAt(edge, edge) / 2, Ui.px(0.4));
+            var half = Ui.max(Ui.px(0.33), Ui.min(Ui.widthAt(edge, edge) / 2, Ui.px(0.4)));
             Ui.paint(dc, Ui.sec);
             dc.drawText(Ui.c - half, base - Graphics.getFontAscent(small), small,
                 text(labels[i]), Graphics.TEXT_JUSTIFY_LEFT);
@@ -307,48 +306,43 @@ module CardScreens {
             dc.drawText(Ui.c + half, base - ascent, font, Ui.str(values[i]), Graphics.TEXT_JUSTIFY_RIGHT);
             var u = usual(summary, keys[i]);
             if (u != null) {
-                Ui.strip(dc, Ui.c - half, Ui.c + half, base + under / 2, u, state(app, keys[i]), false);
+                Ui.strip(dc, Ui.c - half, Ui.c + half, base + under * 2 / 3, u, state(app, keys[i]), false);
             }
         }
     }
 
     // ---- one metric ------------------------------------------------------
 
-    function recovery(dc as Dc, app as TrainBudApp, summary as Dictionary or Null) as Void {
-        var top = title(dc, app, text(Rez.Strings.CardRecovery));
-        var card = Ui.at(summary, "recovery");
-        var score = Ui.at(card, "score");
-        if (score == null) { message(dc, top, text(Rez.Strings.NoData)); return; }
+    // Recovery, sleep and stress: the rim, the number, a word and the usual.
+    function metric(dc as Dc, app as TrainBudApp, summary as Dictionary or Null, id as String) as Void {
+        var isSleep = id.equals(Cards.SLEEP);
+        var isRecovery = id.equals(Cards.RECOVERY);
+        var top = title(dc, app, text(isSleep ? Rez.Strings.CardSleep
+            : isRecovery ? Rez.Strings.CardRecovery : Rez.Strings.CardStress));
+        var card = Ui.at(summary, id);
+        var value = Ui.at(card, isSleep ? "hours" : isRecovery ? "score" : "avg");
+        if (value == null) { message(dc, top, text(Rez.Strings.NoData)); return; }
 
-        var color = state(app, "recovery");
-        var u = usual(summary, "recovery");
+        var color = state(app, id);
+        var u = usual(summary, id);
         var bottom = Ui.rim(dc, u, color, Ui.band);
-        var items = [[[score.toString(), ""], Graphics.FONT_NUMBER_THAI_HOT, color, color, false]];
-        var label = Ui.at(card, "label");
-        if (label != null) { items.add([label, 3, Ui.WHITE, 1, false]); }
-        if (u != null) { items.add([u[0], 1, Ui.sec, 2, true]); }
-        var resting = Ui.at(Ui.at(summary, "heart_rate"), "resting");
-        if (resting != null) {
-            items.add([text(Rez.Strings.LabelResting) + " " + resting, 1, Ui.sec, 1, true]);
+        var items = [[[Ui.str(value), isSleep ? "h" : ""], Graphics.FONT_NUMBER_THAI_HOT, color,
+            isSleep ? Ui.sec : color]];
+        var word = Ui.at(card, "label");
+        if (isSleep) {
+            if (u != null) { items.add([u[0], 1, Ui.sec, 2]); }
+            var score = Ui.at(card, "score");
+            if (score != null) { word = Lang.format(text(Rez.Strings.SleepScore), [score]); }
+            if (word != null) { items.add([word, 2, Ui.WHITE, 1, true]); }
+            moved(items, card);
+        } else {
+            if (word != null) { items.add([word, 3, Ui.WHITE, 1]); }
+            if (u != null) { items.add([u[0], 1, Ui.sec, 2, true]); }
+            var resting = isRecovery ? Ui.at(Ui.at(summary, "heart_rate"), "resting") : null;
+            if (resting != null) {
+                items.add([text(Rez.Strings.LabelResting) + " " + resting, 1, Ui.sec, 1, true]);
+            }
         }
-        Ui.stack(dc, items, top, bottom);
-    }
-
-    function sleep(dc as Dc, app as TrainBudApp, summary as Dictionary or Null) as Void {
-        var top = title(dc, app, text(Rez.Strings.CardSleep));
-        var card = Ui.at(summary, "sleep");
-        var hours = Ui.at(card, "hours");
-        if (hours == null) { message(dc, top, text(Rez.Strings.NoData)); return; }
-
-        var color = state(app, "sleep");
-        var u = usual(summary, "sleep");
-        var bottom = Ui.rim(dc, u, color, Ui.band);
-        var items = [[[Ui.str(hours), "h"], Graphics.FONT_NUMBER_THAI_HOT, color, Ui.sec, false]];
-        if (u != null) { items.add([u[0], 1, Ui.sec, 2, false]); }
-        var score = Ui.at(card, "score");
-        var label = score != null ? Lang.format(text(Rez.Strings.SleepScore), [score]) : Ui.at(card, "label");
-        if (label != null) { items.add([label, 2, Ui.WHITE, 1, true]); }
-        moved(items, card);
         Ui.stack(dc, items, top, bottom);
     }
 
@@ -364,22 +358,6 @@ module CardScreens {
     (:lowMem)
     function moved(items as Array, card) as Void {}
 
-    function stress(dc as Dc, app as TrainBudApp, summary as Dictionary or Null) as Void {
-        var top = title(dc, app, text(Rez.Strings.CardStress));
-        var card = Ui.at(summary, "stress");
-        var avg = Ui.at(card, "avg");
-        if (avg == null) { message(dc, top, text(Rez.Strings.NoData)); return; }
-
-        var color = state(app, "stress");
-        var u = usual(summary, "stress");
-        var bottom = Ui.rim(dc, u, color, Ui.band);
-        var items = [[[Ui.str(avg), ""], Graphics.FONT_NUMBER_THAI_HOT, color, color, false]];
-        var label = Ui.at(card, "label");
-        if (label != null) { items.add([label, 3, Ui.WHITE, 1, false]); }
-        if (u != null) { items.add([u[0], 1, Ui.sec, 2, true]); }
-        Ui.stack(dc, items, top, bottom);
-    }
-
     function activity(dc as Dc, app as TrainBudApp, summary as Dictionary or Null) as Void {
         var card = Ui.at(summary, "activity");
         var when = Ui.at(card, "when");
@@ -388,7 +366,7 @@ module CardScreens {
 
         var items = [];
         var name = Ui.at(card, "name");
-        if (name != null) { items.add([name, 2, Ui.WHITE, 2, false]); }
+        if (name != null) { items.add([name, 2, Ui.WHITE, 2]); }
 
         var minutes = Ui.at(card, "duration_min");
         var distance = Ui.at(card, "distance_display");
@@ -403,13 +381,13 @@ module CardScreens {
         } else if (minutes != null) {
             var m = minutes as Number;
             items.add([m >= 60 ? [(m / 60).toString(), "h", (m % 60).toString(), "m"] : [m.toString(), "min"],
-                Graphics.FONT_NUMBER_MEDIUM, Ui.WHITE, Ui.sec, false]);
+                Graphics.FONT_NUMBER_MEDIUM, Ui.WHITE, Ui.sec]);
         }
         var heart = Ui.at(card, "avg_hr");
         if (heart != null) {
             line = line == null ? heart + " bpm" : line + ", " + heart + " bpm";
         }
-        if (line != null) { items.add([line, 1, Ui.WHITE, 1, false]); }
+        if (line != null) { items.add([line, 1, Ui.WHITE, 1]); }
 
         var vo2 = Ui.at(summary, "vo2max");
         var value = Ui.at(vo2, "value");
@@ -427,6 +405,6 @@ module CardScreens {
         if (!(line instanceof String)) {
             line = text(app.isAiConfigured() ? Rez.Strings.AiNoInsight : Rez.Strings.AiNotSetUp);
         }
-        Ui.stack(dc, [[line, 3, Ui.WHITE, 8, false]], top, Ui.floor());
+        Ui.stack(dc, [[line, 3, Ui.WHITE, 8]], top, Ui.floor());
     }
 }

@@ -9,8 +9,8 @@ import Toybox.WatchUi;
 class TrainBudView extends WatchUi.View {
 
     (:fullUi) private var _shown as String = "";
-    private var _slideTimer as Timer.Timer or Null = null;
-    private var _slideStep as Number = 0;
+    (:fullUi) private var _slideTimer as Timer.Timer or Null = null;
+    (:fullUi) private var _slideStep as Number = 0;
 
     function initialize() {
         View.initialize();
@@ -104,6 +104,7 @@ class TrainBudView extends WatchUi.View {
 
     (:lowMem) private function slideIn(id as String) as Void {}
 
+    (:fullUi)
     function onSlide() as Void {
         _slideStep += 1;
         var left = 1.0 - _slideStep / 6.0;
@@ -112,6 +113,9 @@ class TrainBudView extends WatchUi.View {
         WatchUi.requestUpdate();
     }
 
+    (:lowMem) private function stopSlide() as Void {}
+
+    (:fullUi)
     private function stopSlide() as Void {
         var timer = _slideTimer;
         if (timer != null) {

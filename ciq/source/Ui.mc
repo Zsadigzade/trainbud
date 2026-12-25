@@ -6,7 +6,7 @@ import Toybox.WatchUi;
 
 // The drawing kit: all sizes come from the screen's smaller side.
 //
-// A stack item is [content, font, color, maxLines, optional]:
+// A stack item is [content, font, color, maxLines], plus true if it may be dropped:
 //   String  text, wrapped at spaces, font is the largest one to try
 //   Array   hero number [number, unit, ...], maxLines is the unit colour
 //   Number  a block of that many pixels, drawn by the caller
@@ -14,24 +14,24 @@ module Ui {
 
     const WHITE = 0xFFFFFF;
 
-    var mono as Boolean = false;    // one bit, round window at the top right
-    var touch as Boolean = false;
+    // Constants on the fr55, so that the compiler drops the branches it never takes.
+    (:fullUi) var mono as Boolean = false;  // one bit, round window at the top right
+    (:lowMem) const mono = false;
+    (:fullUi) var touch as Boolean = false;
+    (:lowMem) const touch = false;
+    var sub = null;                         // that window, only when mono
+    (:fullUi) var slide = 1.0;              // today's dot, 0 = still at 12 o'clock
+    (:lowMem) const slide = 1.0;
     var sec as Number = 0x8FA3BD;
     var track as Number = 0x263048;
     var band as Number = 0x465C82;
-    var slide = 1.0;                // today's dot, 0 = still at 12 o'clock
     var s as Number = 0;
     var c as Number = 0;
-    var sub = null;
 
     function setup(dc as Dc) as Void {
         var settings = System.getDeviceSettings();
         s = dc.getWidth() < dc.getHeight() ? dc.getWidth() : dc.getHeight();
         c = s / 2;
-        var t = settings.isTouchScreen;
-        touch = t != null && t;
-        mono = settings.screenShape == System.SCREEN_SHAPE_SEMI_OCTAGON;
-        sub = mono && WatchUi has :getSubscreen ? WatchUi.getSubscreen() : null;
         colours(settings);
         if (dc has :setAntiAlias) { dc.setAntiAlias(true); }
     }
@@ -46,6 +46,10 @@ module Ui {
 
     (:fullUi)
     function colours(settings as System.DeviceSettings) as Void {
+        var t = settings.isTouchScreen;
+        touch = t != null && t;
+        mono = settings.screenShape == System.SCREEN_SHAPE_SEMI_OCTAGON;
+        sub = mono && WatchUi has :getSubscreen ? WatchUi.getSubscreen() : null;
         if (mono) {
             sec = WHITE;
             track = WHITE;
@@ -91,7 +95,7 @@ module Ui {
     }
 
     /** Highest y of a screen without a title. */
-    function headTop() as Number { return sub != null ? sub.y + sub.height : s - floor(); }
+    function headTop() as Number { return mono && sub != null ? sub.y + sub.height : s - floor(); }
 
     /** Lowest y the body may use: the page dots sit under it. */
     function floor() as Number { return c + radius() - max(6, px(0.04)); }
@@ -133,10 +137,7 @@ module Ui {
         }
         arc(dc, -120, 120, max(2, px(0.01)), track);
         arc(dc, -40, 40, bandPen(), bandColor);
-        for (var i = 1; i < usual.size() - 1; i += 1) {
-            var p = usual[i];
-            if (p != null) { dot(dc, p * 1.2, radius(), max(2, px(0.009)), sec, 1); }
-        }
+        history(dc, usual);
         var today = usual[usual.size() - 1];
         if (color != null && usual.size() > 1 && today != null) {
             dot(dc, today * 1.2 * slide, radius(), max(5, px(0.028)), color, max(2, px(0.01)));
@@ -144,9 +145,20 @@ module Ui {
         return floor();
     }
 
+    // A lite watch is sent only today, so there is no history to draw.
+    (:lowMem) function history(dc as Dc, usual as Array) as Void {}
+
+    (:fullUi)
+    function history(dc as Dc, usual as Array) as Void {
+        for (var i = 1; i < usual.size() - 1; i += 1) {
+            var p = usual[i];
+            if (p != null) { dot(dc, p * 1.2, radius(), max(2, px(0.009)), sec, 1); }
+        }
+    }
+
     /** The same picture as a straight line. */
     function strip(dc as Dc, x0 as Number, x1 as Number, y as Number, usual as Array,
-            color as Number or Null, history as Boolean) as Void {
+            color as Number or Null, past as Boolean) as Void {
         var half = (x1 - x0) / 2;
         var m = x0 + half;
         var h = max(5, px(0.022));
@@ -158,7 +170,7 @@ module Ui {
         } else {
             dc.fillRoundedRectangle(m - half / 3, y - h / 2, half * 2 / 3, h + 1, h / 2);
         }
-        for (var i = 1; history && i < usual.size() - 1; i += 1) {
+        for (var i = 1; past && i < usual.size() - 1; i += 1) {
             var p = usual[i];
             if (p != null) {
                 dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_TRANSPARENT);
@@ -214,7 +226,7 @@ module Ui {
         var y = px(0.175);
         var x = c;
         var width;
-        if (sub != null) {
+        if (mono && sub != null) {
             // Left of the window.
             y = sub.y + sub.height / 2;
             var left = c - widthAt(y - 8, y + 8) / 2;
@@ -226,14 +238,14 @@ module Ui {
         }
         if (dc.getTextWidthInPixels(text, font) > width) { font = Graphics.FONT_XTINY; }
         var h = dc.getFontHeight(font);
-        var lines = sub != null ? split(dc, text, font, width, 2)
+        var lines = mono && sub != null ? split(dc, text, font, width, 2)
             : wrap(dc, text, font, y - h / 2, h, 1, 100, 1000, true) as Array;
         paint(dc, color);
         var top = y - lines.size() * h / 2;
         for (var i = 0; i < lines.size(); i += 1) {
             dc.drawText(x, top + i * h, font, lines[i] as String, Graphics.TEXT_JUSTIFY_CENTER);
         }
-        return sub != null ? sub.y + sub.height : y + h / 2;
+        return mono && sub != null ? sub.y + sub.height : y + h / 2;
     }
 
     // ---- text ------------------------------------------------------------
@@ -256,13 +268,22 @@ module Ui {
      * A text without spaces (an address) may also break after "." or "/".
      */
     function fit(dc as Dc, text as String, font as Graphics.FontDefinition, width as Number) as Number {
-        var chars = text.toCharArray();
-        var spaced = text.find(" ") != null;
         var best = 0;
-        for (var i = 1; i < chars.size(); i += 1) {
-            var ch = chars[i];
-            var before = chars[i - 1];
-            if (ch == ' ' || (!spaced && (before == '.' || before == '/'))) {
+        var space = text.find(" ");
+        // find() is native: a loop over the characters trips the fr55 watchdog.
+        if (space != null) {
+            var n = space;
+            while (dc.getTextWidthInPixels(text.substring(0, n), font) <= width) {
+                best = n;
+                var next = text.substring(n + 1, text.length()).find(" ");
+                if (next == null) { break; }
+                n += 1 + next;
+            }
+            return best;
+        }
+        for (var i = 1; i < text.length(); i += 1) {
+            var before = text.substring(i - 1, i);
+            if (before.equals(".") || before.equals("/")) {
                 if (dc.getTextWidthInPixels(text.substring(0, i), font) > width) { break; }
                 best = i;
             }
@@ -364,17 +385,28 @@ module Ui {
      */
     function stack(dc as Dc, items as Array, top as Number, bottom as Number) as Number {
         while (true) {
-            for (var k = 0; k <= 4; k += 1) {
+            // No further than the largest font has to go.
+            var deepest = 0;
+            for (var i = 0; i < items.size(); i += 1) {
+                var item = items[i] as Array;
+                if (!(item[0] instanceof Number)) { deepest = max(deepest, item[1]); }
+            }
+            for (var k = 0; k <= min(deepest, 6); k += 1) {
                 var got = layout(dc, items, k, top, bottom, false);
                 if (got != null) { return draw(dc, items, got); }
             }
             var drop = items.size() - 1;
-            while (drop >= 0 && !(items[drop] as Array)[4]) { drop -= 1; }
+            while (drop >= 0 && (items[drop] as Array).size() < 5) { drop -= 1; }
             if (drop < 0) { break; }
             items = items.slice(0, drop).addAll(items.slice(drop + 1, null));
         }
-        var got = layout(dc, items, 4, top, bottom, true);
+        var got = layout(dc, items, 6, top, bottom, true);
         return draw(dc, items, got as Array);
+    }
+
+    // The hero number shrinks half as fast as the words around it.
+    function shrunk(item as Array, k as Number) as Graphics.FontDefinition {
+        return max(0, item[1] - (item[0] instanceof Array ? k / 2 : k)) as Graphics.FontDefinition;
     }
 
     /** [y, k, rows] with rows[i] = lines, font or height of item i. */
@@ -387,7 +419,7 @@ module Ui {
         for (var i = 0; i < items.size(); i += 1) {
             var item = items[i] as Array;
             var content = item[0];
-            var font = max(0, item[1] - k) as Graphics.FontDefinition;
+            var font = shrunk(item, k);
             total += content instanceof Number ? content
                 : (content instanceof Array ? heroHeight(font) : dc.getFontHeight(font)) + gap;
         }
@@ -401,7 +433,7 @@ module Ui {
                 for (var i = 0; i < items.size(); i += 1) {
                     var item = items[i] as Array;
                     var content = item[0];
-                    var font = max(0, item[1] - k) as Graphics.FontDefinition;
+                    var font = shrunk(item, k);
                     if (content instanceof Number) {
                         rows.add(null);
                         y += content;
@@ -419,12 +451,6 @@ module Ui {
                         var most = min(item[3], limit);
                         var lines = wrap(dc, content, font, y, lh, most, 100, 1000, cut);
                         if (lines == null) { return null; }
-                        // Narrower while it stays as few lines, so no word is left alone.
-                        for (var percent = 85; lines.size() > 1 && percent >= 65; percent -= 10) {
-                            var even = wrap(dc, content, font, y, lh, lines.size(), percent, 1000, false);
-                            if (even == null) { break; }
-                            lines = even;
-                        }
                         rows.add(lines);
                         y += lines.size() * lh + gap;
                     }
@@ -448,7 +474,7 @@ module Ui {
         for (var i = 0; i < items.size(); i += 1) {
             var item = items[i] as Array;
             var content = item[0];
-            var font = max(0, item[1] - k) as Graphics.FontDefinition;
+            var font = shrunk(item, k);
             if (content instanceof Number) {
                 if (block < 0) { block = y; }
                 y += content;
@@ -462,6 +488,12 @@ module Ui {
             }
             var lines = rows[i] as Array;
             var lh = dc.getFontHeight(font);
+            // Narrower while it stays as few lines, so no word is left alone.
+            for (var percent = 85; lines.size() > 1 && percent >= 65; percent -= 10) {
+                var even = wrap(dc, content, font, y, lh, lines.size(), percent, 1000, false);
+                if (even == null) { break; }
+                lines = even;
+            }
             paint(dc, item[2]);
             for (var j = 0; j < lines.size(); j += 1) {
                 dc.drawText(c, y, font, lines[j] as String, Graphics.TEXT_JUSTIFY_CENTER);

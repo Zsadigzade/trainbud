@@ -159,21 +159,15 @@ function Get-SimBitmap {
     return $bmp
 }
 
-# A cheap perceptual fingerprint. Comparing whole bitmaps is slow and comparing
-# file sizes is meaningless for PNG; a coarse grid of sampled pixels is enough
-# to answer "did this screen change at all", which is the only question that
-# matters when the risk is a keypress that never landed.
+# Exact pixels of the watch face: a coarse sample missed the tour's counter
+# going up between two states that draw the same, and pressed one time too often.
 function Get-Fingerprint([System.Drawing.Bitmap]$bmp) {
-    $sb = New-Object System.Text.StringBuilder
-    for ($y = 0; $y -lt $bmp.Height; $y += [Math]::Max(1, [int]($bmp.Height / 24))) {
-        for ($x = 0; $x -lt $bmp.Width; $x += [Math]::Max(1, [int]($bmp.Width / 24))) {
-            $p = $bmp.GetPixel($x, $y)
-            [void]$sb.Append(([int]($p.R / 32)).ToString())
-            [void]$sb.Append(([int]($p.G / 32)).ToString())
-            [void]$sb.Append(([int]($p.B / 32)).ToString())
-        }
-    }
-    return $sb.ToString()
+    $ms = New-Object System.IO.MemoryStream
+    $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+    $md5 = [System.Security.Cryptography.MD5]::Create()
+    $hash = [System.BitConverter]::ToString($md5.ComputeHash($ms.ToArray()))
+    $ms.Dispose(); $md5.Dispose()
+    return $hash
 }
 
 $prints = @{}

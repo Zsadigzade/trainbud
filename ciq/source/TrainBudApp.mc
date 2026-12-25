@@ -632,10 +632,7 @@ class TrainBudApp extends Application.AppBase {
 
     function onSummaryReceived(responseCode as Number, data as Dictionary or String or Null) as Void {
         stopFetchTimer();
-        logd("summary cb rc=" + responseCode.toString()
-            + " keys=" + (data != null && data instanceof Dictionary
-                ? (data as Dictionary).keys().toString()
-                : "none"));
+        logd("summary rc=" + responseCode);
 
         if (responseCode == 200 && data != null && data instanceof Dictionary) {
             var summary = data as Dictionary;
@@ -751,8 +748,7 @@ class TrainBudApp extends Application.AppBase {
     }
 
     function onPairCodeReceived(responseCode as Number, data as Dictionary or String or Null) as Void {
-        logd("pair cb rc=" + responseCode.toString()
-            + " data=" + (data == null ? "null" : data.toString()));
+        logd("pair rc=" + responseCode);
         if (responseCode == 200 && data != null && data instanceof Dictionary) {
             var d = data as Dictionary;
             var code = d.get("code");
@@ -788,7 +784,6 @@ class TrainBudApp extends Application.AppBase {
     }
 
     private function startPairPolling() as Void {
-        logd("startPairPolling code=" + (_pairCode == null ? "null" : _pairCode as String));
         stopPairTimer();
         _pairTimer = new Timer.Timer();
         _pairTimer.start(method(:pollPairStatus), PAIR_POLL_MS, true);
@@ -804,11 +799,9 @@ class TrainBudApp extends Application.AppBase {
 
     function pollPairStatus() as Void {
         _pairPollAttempts += 1;
-        logd("pollPairStatus enter attempt=" + _pairPollAttempts.toString()
-            + " code=" + (_pairCode == null ? "null" : _pairCode as String));
-        if (_pairCode == null) { logd("poll abort: no code"); return; }
+        if (_pairCode == null) { return; }
         var serverUrl = getServerUrl();
-        if (serverUrl == null) { logd("poll abort: no server url"); return; }
+        if (serverUrl == null) { return; }
 
         // No :headers at all. This carried an empty dictionary, which Connect IQ
         // treats as invalid header fields and rejects on the device — the poll
@@ -851,8 +844,7 @@ class TrainBudApp extends Application.AppBase {
         // simply not been approved yet — the pairing screen just sat there.
         _pairPollCount += 1;
         _pairPollCode = responseCode;
-        logd("poll cb rc=" + responseCode.toString()
-            + " data=" + (data == null ? "null" : data.toString()));
+        logd("poll rc=" + responseCode);
         WatchUi.requestUpdate();
 
         // A 404 is a dead code, not a code that has not been approved yet.
