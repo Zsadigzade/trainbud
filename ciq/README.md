@@ -95,11 +95,12 @@ connectiq
    tap or swipe left/right. On a button watch — fr55, fr745 and the three
    Instinct 3 variants — **UP** and **DOWN** page through them and **START**
    selects. On-screen hints name whichever applies to your device.
-   - **Overview** — recovery, sleep, stress and VO2 max in a 2×2 grid
-   - **Recovery** — score with colour ring (round watches) or bar, plus resting and max HR
-   - **Sleep** — hours + quality score
-   - **Activity** — name, duration, distance, average HR, with VO2 max and trend
-   - **Stress** — average + label
+   - **Week** — a bar per day, total time, sessions and load
+   - **You vs usual** — recovery, sleep, resting HR and stress, each on its usual range
+   - **Recovery** — score on your usual range, a word, the difference, resting HR
+   - **Sleep** — hours on your usual range, the score, what moved
+   - **Activity** — name, distance or duration, average HR, with VO2 max and trend
+   - **Stress** — average on your usual range, and a word
    - **AI Insight** — the day's one-line tip
    - **Ask AI** — preset questions, answer paged on screen
 

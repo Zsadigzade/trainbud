@@ -23,7 +23,7 @@ Health & Fitness
 
 ## Version
 
-2.1.0
+3.0.0
 
 ## Short description
 
@@ -45,23 +45,22 @@ diagnosis, and the app says when it does not yet have enough history to compare
 anything — a new watch has no baseline for the first two weeks, and TrainBud tells you
 that rather than pretending everything is fine.
 
-The Ask card offers questions drawn from those same findings, so instead of the same
-five generic prompts every day you get "Why is my resting HR up?" on the day it is.
-You can also write up to five questions of your own in the companion dashboard, and
-those lead the menu.
+Ask opens with a question drawn from those same findings, so instead of the same five
+generic prompts every day you get "Why is my resting HR up?" on the day it is. You can
+also write up to five questions of your own in the companion dashboard, and those come
+first.
 
-The numbers are all still there, one swipe on:
-• Overview — recovery, sleep, stress and VO2 max in one grid
-• Recovery — score with a colour-coded ring, plus resting and maximum heart rate
-• Sleep — hours and quality score
-• Activity — latest workout with duration, distance, average heart rate and VO2 max
-• Stress — daily average
+The numbers are all still there, one swipe on. Each is drawn against your own usual range,
+not a population table:
+• Week — training time per day, sessions, load change and what is coming
+• You vs usual — recovery, sleep, resting heart rate and stress on one screen
+• Recovery, Sleep, Stress — today's value on your usual range, with the difference in words
+• Activity — latest workout with distance, duration, heart rate and VO2 max
 • AI Insight — a daily one-line tip built from what stood out
 
 The glance shows the most important finding when there is one, and your recovery and
-sleep when there is not. Values are colour-coded so status is readable without opening
-anything. If the server is briefly unreachable, the widget shows your last cached
-summary with an "updated X ago" marker.
+sleep when there is not. If the server is briefly unreachable, the widget shows the last
+data it fetched, with its age.
 
 SETUP REQUIRED — THIS APP NEEDS YOUR OWN SERVER
 TrainBud is the watch front end for a free, open-source companion server that you run
@@ -160,6 +159,21 @@ list and it rewrites `monkey.jungle` to match. The previous set was a large lett
 > .\ciq\build.ps1 -Device fr70 -Screens -NoLabel
 > .\scripts\capture-store-shots.ps1 -Device fr70
 > ```
+
+## What changed in 3.0.0
+
+- **Every screen is new.** One number per screen, large, with today drawn against your own
+  usual range: on the rim on round watches, as a bar on the others.
+- **Today** says what stands out, in the number that moved. **Week** has a bar for each day.
+  **You vs usual** puts four values and their ranges side by side.
+- **Ask opens as a cover** with the question that matters today. START (or tap) lists the
+  questions one per page, and UP and DOWN now move on to the next card from the cover.
+- **Errors say what to do**, in one layout, with the error code at the bottom.
+- The finding, mute and sleep lines work as in 2.1.0.
+- The new pictures need companion server 0.10.0 or later. An older server still works:
+  values are shown without ranges.
+- On the Forerunner 55 and the Instinct 3 some lines are left out to fit the screen and
+  the memory.
 
 ## What changed in 2.1.0
 
