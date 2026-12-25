@@ -80,7 +80,9 @@ describe("findings on the watch payload", () => {
   it("does not ship the detail paragraph to the watch", () => {
     const mapped = toWatchFindings([finding()]) as unknown as Array<Record<string, unknown>>;
 
-    assert.equal(mapped[0]?.detail, undefined);
+    // Since 3.0.0 `detail` on the wire is a short line of its own, never the paragraph.
+    assert.ok(!JSON.stringify(mapped).includes(finding().detail));
+    assert.ok(String(mapped[0]?.detail).length <= 44);
     assert.equal(mapped[0]?.values, undefined);
   });
 
